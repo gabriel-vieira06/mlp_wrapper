@@ -51,8 +51,10 @@ vivado -mode batch -source Vivado/topologies/256_128/create_project.tcl \
 ```
 
 The output directory must be outside the checkout and either absent or empty.
-Close any project already open in the Vivado session before running the entry
-point. Use Vivado **2022.2**, matching the block-design export.
+Open the `.xpr` there to work with the design. Vivado writes generated IP,
+run outputs and simulator files in the project directory. Close any open
+project before running the entry point. Use Vivado **2022.2**, matching the
+block-design export.
 
 The helper validates the trained memory names, word counts and eight-digit
 hexadecimal format, and requires all ten MNIST sample/label pairs. It adds
@@ -141,10 +143,9 @@ Add only the signals needed for debugging; avoid recursively logging weight
 memories and all internal signals for a full batch. Reapply the helper to
 return to 1,000-image evaluation (restore `NUM_TESTS=1000` as shown above).
 
-Generated projects, including `64_32`, stream inputs with `mlp_variant_tb`.
-The legacy `64_32` testbench in `Vivado/updated_mlp_wrapper.xpr` preloads
-1,000 images. The RTL weight memories still contribute to simulation RAM use,
-and larger models store more weights.
+Generated projects stream inputs with `mlp_variant_tb`. The RTL weight
+memories still contribute to simulation RAM use, and larger models store
+more weights.
 
 The property names and waveform-file behavior match the
 [official Xilinx 2022.2 XSim Tcl sources](https://github.com/Xilinx/XilinxTclStore/blob/234341d2f6aa01b7ed747fc3528f3b1c8c65cf24/tclapp/xilinx/xsim/register_options.tcl).
@@ -234,10 +235,11 @@ in [the resource optimization guide](../docs/resource_optimization.md).
 
 ## Checks available without Vivado
 
-In the prepared cloud environment:
+Use the [host Python environment](../README.md#python-environment) to run the
+checks from the repository root.
 
 ```sh
-/workspace/mlp-env/bin/python tests/test_mnist_batches.py
+python tests/test_mnist_batches.py
 ```
 
 This runs the splitter regression and, when Verilator is available, the

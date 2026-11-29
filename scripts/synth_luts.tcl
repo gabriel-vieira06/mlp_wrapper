@@ -1,5 +1,5 @@
 # Standalone resource comparison for the custom MLP, using Vivado 2022.2.
-# From the repository root (do not reuse the checked-in generated project):
+# From the repository root:
 #   vivado -mode batch -nojournal -nolog -source scripts/synth_luts.tcl \
 #       -tclargs /workspace/mlp-synth-after
 # Optional second argument: directory containing the RTL and six weight/bias

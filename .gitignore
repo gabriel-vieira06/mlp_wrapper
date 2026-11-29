@@ -1,1 +1,52 @@
-updated_mlp_wrapper.sim
+# Vivado projects and generated IP, simulation, synthesis and implementation output
+.Xil/
+*.xpr
+*.cache/
+*.gen/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.tmp/
+**/*.srcs/sources_1/bd/
+**/*.srcs/utils_1/
+xsim.dir/
+obj_dir/
+*.dcp
+*.ltx
+*.wdb
+*.vcd
+*.fst
+*.vvp
+*.xsa
+*.jou
+*.str
+*.log
+*.rpt
+mnist_log.txt
+mnist_batch_*_log.txt
+
+# Selected overlays. Keep matching bitstream and hardware handoff pairs here.
+*.bit
+*.hwh
+!/PYNQ/mlp.bit
+!/PYNQ/mlp.hwh
+!/PYNQ/debug_mlp.bit
+!/PYNQ/debug_mlp.hwh
+!/PYNQ/overlays/**/*.bit
+!/PYNQ/overlays/**/*.hwh
+
+# Selected experiment reports and logs
+!/results/**/*.rpt
+!/results/**/*.log
+!/results/**/mnist_log.txt
+!/results/**/mnist_batch_*_log.txt
+
+# Local Python environments, bytecode, test and notebook caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.coverage

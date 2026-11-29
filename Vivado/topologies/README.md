@@ -3,10 +3,10 @@
 Each preset retains 784 MNIST inputs, 10 linear class scores, 32-bit data and
 weights, `P_INT=10`, and ReLU hidden activations. All five `mlp.v` adapters
 default to `N_MULT=2`, so each dense layer multiplies two input/weight pairs
-in parallel for one output neuron. The generated `64_32` project uses the
-shared topology RTL and batch testbench. The original project at
-`Vivado/updated_mlp_wrapper.xpr` uses `dense_wrapper.sv` and its original
-testbench.
+in parallel for one output neuron. All generated projects use the shared
+topology RTL and batch testbench. The standalone baseline synthesis and
+comparison workflows use the original `64_32` RTL in
+`Vivado/updated_mlp_wrapper.srcs/sources_1/new/`.
 
 | Directory | Full topology | Dense layers | Output memory prefix |
 | --- | --- | ---: | --- |
@@ -113,10 +113,11 @@ After successful creation, open `<output>/mlp_<preset>.xpr`. The script:
 5. Generates `mlp_design_wrapper` as the synthesis top, and configures
    `mlp_variant_tb` as the simulation top with all ten paired MNIST batches.
 
-The scripts create a clean project rather than duplicating cached netlists,
-checkpoints or bitstreams. They do not launch synthesis, implementation or
-bitstream generation. Keep the checkout at the same location after project
-creation, since RTL source paths reference it.
+The `.xpr`, generated IP, checkpoints, and simulation outputs live in the
+external project directory. Keep the checkout at the same location after
+project creation, since RTL source paths reference it. Launch synthesis and
+implementation in Vivado when you need to generate a new board overlay. See
+the [PYNQ export steps](../../PYNQ/notebooks/README.md#build-and-export-the-overlays).
 
 ## Simulate a trained variant
 
@@ -189,11 +190,11 @@ Logs and the accuracy summary are still produced. See the
 [simulation profile guide](../../scripts/README.md#lightweight-xsim-evaluation)
 for waveform/debug tradeoffs and how to restore interactive debugging.
 
-The legacy `64_32` testbench preloads 1,000 images. The generated `64_32`
-project streams them with `mlp_variant_tb`, like the other presets. The larger
-topologies have approximately 4–12 times as many weights, whose RTL memories
-still contribute to simulation RAM use. Streaming removes the testbench's
-batch arrays, and disabling tracing reduces retained signal history.
+The generated `64_32` project streams test images with `mlp_variant_tb`, like
+the other presets. The larger topologies have approximately 4–12 times as many
+weights, whose RTL memories still contribute to simulation RAM use. Streaming
+removes the testbench's batch arrays, and disabling tracing reduces retained
+signal history.
 
 ## Resource limit on the PYNQ-Z1
 
@@ -218,7 +219,7 @@ configuration require Vivado synthesis and implementation results.
 ## Synthetic regression independent of trained memories
 
 ```sh
-/workspace/mlp-env/bin/python tests/run_topology_tests.py
+python tests/run_topology_tests.py
 ```
 
 The test creates temporary, nonzero synthetic weight/bias files outside the
@@ -228,8 +229,6 @@ fixed-point model. Tests cover layer counts, memory order, input gaps, repeated
 frames, output counts/last flags, and output stalls in the `256` preset. These
 tests verify wiring and arithmetic against known inputs.
 
-The project Tcl entry points were also exercised with explicit Vivado command
-stubs, including invalid/missing memories and the selected source/clock/top
-configuration. Vivado itself is unavailable in the cloud environment, so
-actual `.xpr` generation, vendor elaboration, synthesis, timing and board tests
-remain to be run with Vivado. The trained memories are now included.
+The project Tcl tests use explicit Vivado command stubs to check input
+validation and the selected source files, clock, and top modules. Use Vivado
+for project generation, elaboration, synthesis, and timing analysis.

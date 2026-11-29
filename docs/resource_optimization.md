@@ -1,9 +1,10 @@
 # Reducing LUT consumption
 
-The checked-in Vivado synthesis report attributes 34,449 LUTs and 29,330
-registers to the MLP, with **zero block RAM**. The full placed design uses
-36,729 LUTs and 98.74% of slices. These are historical reports from the original
-RTL, not measurements of the changes below.
+The original Vivado build recorded 34,449 LUTs, 29,330 registers and **zero
+block RAM** for the MLP. The full placed design used 36,729 LUTs and 98.74% of
+slices. The selected reports come from commit `082e423`.
+[Synthesis](../results/legacy-vivado/mlp_design_mlp_0_0_utilization_synth.rpt) ·
+[Placement](../results/legacy-vivado/mlp_design_wrapper_utilization_placed.rpt)
 
 The main problem is memory implementation: asynchronous weight ROM reads turn
 the weight tables into LUT logic. The first-layer input array also uses
@@ -58,12 +59,10 @@ in flip-flops in this flow. The block memories occupy 48 RAMB36-equivalent
 tiles out of the device's 140. All three weight memories and the input pixel
 buffer map to block RAM; the input buffer uses one RAMB36E1.
 
-These are **Yosys estimates, not new Vivado results**. In particular, Yosys's
-original LUT count is substantially higher than the checked-in Vivado count;
-the two tools optimize the original ROM/mux structure differently. Do not apply
-the 96.06% reduction to the historical Vivado count. Vivado synthesis and full
-implementation remain necessary to establish the actual device utilization
-and timing.
+These measurements come from Yosys. The tools optimize the original ROM and
+multiplexer logic differently, so the percentage reduction applies to the Yosys
+flow. Use Vivado synthesis and implementation to measure device utilization
+and timing for a deployed design.
 
 Functional validation completed with:
 
@@ -138,8 +137,7 @@ Compare both `utilization.rpt` files using the same tool version. Check for
 matches the block design. Synthesis timing is preliminary; full implementation
 is required for final area and timing results.
 
-The original block design uses a module reference to the tracked `mlp.v` and
-SystemVerilog sources. In the existing Vivado project, refresh the module
-reference/output products and reset the MLP out-of-context synthesis run
-(`mlp_design_mlp_0_0_synth_1`), then rebuild synthesis and implementation. Reusing
-the checked-in checkpoints or bitstreams will still use the original design.
+To build the current block design, [generate a topology project](../Vivado/topologies/README.md#create-and-open-a-project)
+and run synthesis and implementation in the generated project. Use the
+[overlay export instructions](../PYNQ/notebooks/README.md#build-and-export-the-overlays)
+to deploy that build to the board.

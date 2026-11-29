@@ -18,13 +18,19 @@ classifies 10,000 labeled MNIST images.
 Use the matching [Vivado topology preset](../../Vivado/topologies/README.md#create-and-open-a-project)
 in this checkout. For example, the `64_32` preset generates the project for
 the `64-32` notebook. The presets default to two multipliers per dense layer
-(`N_MULT=2`) and a 50 MHz FCLK0. Run synthesis and implementation, check the
-routed timing report, and generate the bitstream for each topology you plan to use.
+(`N_MULT=2`) and a 50 MHz FCLK0. In the project generated outside the checkout,
+run synthesis and implementation, check the routed timing report, and generate
+the bitstream for each topology you plan to use.
 
 Copy the bitstream for `mlp_design_wrapper` and the matching
 `mlp_design.hwh` from the **same build** into the board directory in the table.
 Rename both to the same stem, such as `mlp_64_32.bit` and `mlp_64_32.hwh`.
-The notebooks use the same 32-bit AXI DMA interface for every topology.
+Keep the matching block-design Tcl export with the pair for reference. The
+notebooks use the same 32-bit AXI DMA interface for every topology.
+
+The `mlp` and `debug_mlp` exports in `PYNQ/` document earlier builds.
+Use the freshly exported pair for validation of the current RTL. Place new
+overlay exports selected for versioning under `PYNQ/overlays/`.
 
 ## Run on the board
 
