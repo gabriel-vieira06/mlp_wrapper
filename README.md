@@ -3,6 +3,10 @@
 MNIST MLP accelerator for the PYNQ-Z1, with a PyTorch training/export notebook
 and scripts that generate Vivado 2022.2 projects from source.
 
+Generate each topology, simulate the MNIST batches, compare routed resource
+reports, and export the board overlay with the
+[Vivado and PYNQ-Z1 reproduction guide (Português)](docs/roteiro_vivado_pynq.md).
+
 See the [scripts guide](scripts/README.md) for project creation, MNIST batch
 preparation and standalone synthesis commands. The
 [PYNQ-Z1 validation notebooks](PYNQ/notebooks/README.md) benchmark all five
