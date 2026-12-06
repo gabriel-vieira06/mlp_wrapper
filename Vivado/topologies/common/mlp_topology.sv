@@ -10,7 +10,8 @@ module mlp_topology #(
     parameter int H1_SIZE = 64,
     parameter int H2_SIZE = 32,
     parameter int H3_SIZE = 128,
-    parameter string MEMORY_PREFIX = ""
+    parameter string MEMORY_PREFIX = "",
+    parameter int WEIGHT_FRACTION_BITS = WIDTH - P_INT
 )(
     input  wire clk,
     input  wire rst,
@@ -104,6 +105,7 @@ module mlp_topology #(
 
     mlp_topology_layer #(
         .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
+        .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS),
         .INPUT_SIZE(INPUT_SIZE), .OUTPUT_SIZE(H1_SIZE),
         .ACTIVATION(2), .REGISTERED_INPUT(N_MULT == 1),
         .WEIGHT_FILE({MEMORY_PREFIX, "H1W.mem"}),
@@ -118,6 +120,7 @@ module mlp_topology #(
         if (HIDDEN_LAYERS == 1) begin : one_hidden
             mlp_topology_layer #(
                 .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
+                .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS),
                 .INPUT_SIZE(H1_SIZE), .OUTPUT_SIZE(OUTPUT_SIZE),
                 .ACTIVATION(0),
                 .WEIGHT_FILE({MEMORY_PREFIX, "H2W.mem"}),
@@ -132,6 +135,7 @@ module mlp_topology #(
             wire h2_finish;
             mlp_topology_layer #(
                 .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
+                .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS),
                 .INPUT_SIZE(H1_SIZE), .OUTPUT_SIZE(H2_SIZE),
                 .ACTIVATION(2),
                 .WEIGHT_FILE({MEMORY_PREFIX, "H2W.mem"}),
@@ -145,6 +149,7 @@ module mlp_topology #(
             if (HIDDEN_LAYERS == 2) begin : two_hidden
                 mlp_topology_layer #(
                     .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
+                    .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS),
                     .INPUT_SIZE(H2_SIZE), .OUTPUT_SIZE(OUTPUT_SIZE),
                     .ACTIVATION(0),
                     .WEIGHT_FILE({MEMORY_PREFIX, "H3W.mem"}),
@@ -159,6 +164,7 @@ module mlp_topology #(
                 wire h3_finish;
                 mlp_topology_layer #(
                     .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
+                    .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS),
                     .INPUT_SIZE(H2_SIZE), .OUTPUT_SIZE(H3_SIZE),
                     .ACTIVATION(2),
                     .WEIGHT_FILE({MEMORY_PREFIX, "H3W.mem"}),
@@ -170,6 +176,7 @@ module mlp_topology #(
                 );
                 mlp_topology_layer #(
                     .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
+                    .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS),
                     .INPUT_SIZE(H3_SIZE), .OUTPUT_SIZE(OUTPUT_SIZE),
                     .ACTIVATION(0),
                     .WEIGHT_FILE({MEMORY_PREFIX, "H4W.mem"}),
@@ -195,7 +202,8 @@ module mlp_topology_layer #(
     parameter int ACTIVATION = 2,
     parameter bit REGISTERED_INPUT = 0,
     parameter string WEIGHT_FILE = "H1W.mem",
-    parameter string BIAS_FILE = "H1B.mem"
+    parameter string BIAS_FILE = "H1B.mem",
+    parameter int WEIGHT_FRACTION_BITS = WIDTH - P_INT
 )(
     input wire clk,
     input wire rst,
@@ -215,7 +223,8 @@ module mlp_topology_layer #(
     dense #(
         .n_in(INPUT_SIZE), .n_mult(N_MULT), .layer_size(OUTPUT_SIZE),
         .WIDTH(WIDTH), .p_int(P_INT), .activation_function(ACTIVATION),
-        .REGISTERED_INPUT(REGISTERED_INPUT)
+        .REGISTERED_INPUT(REGISTERED_INPUT),
+        .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS)
     ) compute (
         .clk(clk), .rst(rst), .start(start),
         .X(x), .X_read(x_read), .addr_x(addr_x),

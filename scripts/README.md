@@ -66,7 +66,10 @@ New projects automatically receive the lightweight XSim evaluation profile
 described below.
 
 Custom memory directories use the same `mlp_<preset>_H<n>{W,B}.mem` names
-as the bundled memories. During `synth_1`, the pre-hook validates the staged
+as the bundled memories. Keep the notebook's `weight_format.txt` in that
+directory so the generator selects Q4.28 for both synthesis and simulation.
+Directories without the marker use legacy Q10.22. During `synth_1`, the
+pre-hook validates the format and staged
 memory files again and copies them into the run directory for `$readmemh`.
 
 Trained memories are copied into the output directory. Editing the source

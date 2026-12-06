@@ -47,10 +47,16 @@ weight and bias files for `512_256_128` are
 `mlp_512_256_128_H1W.mem` and `mlp_512_256_128_H1B.mem`. Rename older
 unprefixed exports for the intended preset before passing their directory.
 
+Keep `weight_format.txt` beside the `.mem` files from a notebook export.
+`Q4.28` configures both synthesis and behavioral simulation to use 28
+fractional bits for weights and signed biases. Input, activation and output
+words still use 22 fractional bits. A directory with no marker uses the
+legacy `Q10.22` weights and bias alignment, as do the bundled memories.
+Create a new project when selecting a different format.
+
 Every nonempty line must contain exactly eight hexadecimal digits, representing
-one 32-bit two's-complement word. The current weight/input format has 22
-fractional bits. The existing dense core's bias alignment is retained. For
-weights, flatten a matrix shaped `(out_features, in_features)` in row-major
+one 32-bit two's-complement word. For weights, flatten a matrix shaped
+`(out_features, in_features)` in row-major
 order: all weights of neuron 0, then all weights of neuron 1, and so on. Biases
 follow output-neuron order. Do not include `0x` prefixes, address directives or
 comments in these trained memory files.

@@ -55,6 +55,13 @@ Uma alteração futura no arquivo de origem exige criar outro projeto ou
 atualizar explicitamente a cópia registrada e refazer a síntese e a
 implementação.
 
+Para memórias exportadas pelos notebooks atuais, mantenha
+`weight_format.txt` no diretório passado como segundo argumento de
+`-tclargs`. O marcador `Q4.28` configura pesos e vieses com 28 bits
+fracionários para síntese e simulação. As entradas e saídas da MLP
+continuam com 22 bits fracionários. Diretórios sem marcador usam o
+formato Q10.22 legado.
+
 Por exemplo, os dois hashes abaixo devem coincidir para o primeiro arquivo
 de pesos do projeto padrão `256_128`. Repita para cada memória.
 
@@ -94,6 +101,10 @@ validate_bd_design
 - A célula `mlp_0` deve aparecer no `mlp_design` ligado ao `axi_dma_0`.
   O gerador carrega a base `PYNQ/mlp.tcl` e configura o FCLK0 para
   **50 MHz** antes de gerar os produtos do block design.
+- Para um projeto Q4.28, confira que
+  `get_property CONFIG.WEIGHT_FRACTION_BITS [get_bd_cells mlp_0]` retorna
+  `28` e que `get_property VERILOG_DEFINE [get_filesets sim_1]` inclui
+  `MLP_WEIGHT_FRACTION_BITS=28`.
 
 ## 2. Validar com simulação comportamental no XSim
 

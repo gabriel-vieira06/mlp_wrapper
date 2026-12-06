@@ -2,7 +2,8 @@ module dense #(
     parameter int n_in = 1, n_mult = 1, layer_size = 1, WIDTH = 32, p_int = 10,
     parameter int slope = 0,
     parameter logic [2:0] activation_function = 0,
-    parameter bit REGISTERED_INPUT = 0
+    parameter bit REGISTERED_INPUT = 0,
+    parameter int WEIGHT_FRACTION_BITS = WIDTH - p_int
 )(
     input  logic                                 clk,
     input  logic                                 rst,
@@ -20,6 +21,9 @@ module dense #(
 );
 
     localparam int t2s = ((n_mult/n_in) == 0) ? 1 : n_mult/n_in;
+    localparam int ACTIVATION_FRACTION_BITS = WIDTH - p_int;
+    localparam int PRODUCT_INTEGER_BITS =
+        2 * WIDTH - ACTIVATION_FRACTION_BITS - WEIGHT_FRACTION_BITS;
 
     typedef enum logic [2:0] {linear, sigmoid, relu, tanh, leaky, step} acfunc;
     typedef enum logic [2:0] { INIT, READ_WAIT, FETCH, MULT, ACCUM, ACT_WRITE, FINISH } states;
@@ -44,7 +48,14 @@ module dense #(
     // Ajuste de bias e conexão contínua da Ativação (CORREÇÃO AQUI)
     always_comb begin
         for (int i = 0; i < t2s; i++) begin
-            adj_bias[i] = bias[i] << (p_int);
+            if (WEIGHT_FRACTION_BITS == ACTIVATION_FRACTION_BITS) begin
+                // Preserve the original bias convention for legacy memories.
+                adj_bias[i] = bias[i] << p_int;
+            end else begin
+                // Mixed format uses signed biases in the weight format.
+                // Extend first, then align to the product's fractional width.
+                adj_bias[i] = {{WIDTH{bias[i][WIDTH-1]}}, bias[i]} << ACTIVATION_FRACTION_BITS;
+            end
         end
         // O acumulador final alimenta continuamente os módulos de ativação
         // Isso resolve a latência/race condition da FSM sequencial
@@ -63,10 +74,10 @@ module dense #(
         // Geração das Funções de Ativação
         if (activation_function == sigmoid) begin
             if (t2s < 2) begin
-                hard_sigmoid #(.WIDTH(WIDTH*2), .p_int(p_int*2), .slope(slope)) hard_sig (Y_temp_in[0], Y_temp_out[0]);
+                hard_sigmoid #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS), .slope(slope)) hard_sig (Y_temp_in[0], Y_temp_out[0]);
             end else begin
                 for (i = 0; i < t2s; i++) begin : hard_sigmoid
-                    hard_sigmoid #(.WIDTH(WIDTH*2), .p_int(p_int*2), .slope(slope)) hard_sig (Y_temp_in[i], Y_temp_out[i]);
+                    hard_sigmoid #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS), .slope(slope)) hard_sig (Y_temp_in[i], Y_temp_out[i]);
                 end
             end
         end
@@ -81,28 +92,28 @@ module dense #(
         end
         if (activation_function == tanh) begin
             if (t2s < 2) begin
-                hard_tanh #(.WIDTH(WIDTH*2), .p_int(p_int*2), .slope(slope)) hard_th (Y_temp_in[0], Y_temp_out[0]);
+                hard_tanh #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS), .slope(slope)) hard_th (Y_temp_in[0], Y_temp_out[0]);
             end else begin
                 for (i = 0; i < t2s; i++) begin : hard_tanh
-                    hard_tanh #(.WIDTH(WIDTH*2), .p_int(p_int*2), .slope(slope)) hard_th (Y_temp_in[i], Y_temp_out[i]);
+                    hard_tanh #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS), .slope(slope)) hard_th (Y_temp_in[i], Y_temp_out[i]);
                 end
             end
         end
         if (activation_function == leaky) begin
             if (t2s < 2) begin
-                leakyReLU #(.WIDTH(WIDTH*2), .p_int(p_int*2)) leaky (Y_temp_in[0], slope, Y_temp_out[0]);
+                leakyReLU #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS)) leaky (Y_temp_in[0], slope, Y_temp_out[0]);
             end else begin
                 for (i = 0; i < t2s; i++) begin : leaky_ReLU
-                    leakyReLU #(.WIDTH(WIDTH*2), .p_int(p_int*2)) leaky (Y_temp_in[i], slope, Y_temp_out[i]);
+                    leakyReLU #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS)) leaky (Y_temp_in[i], slope, Y_temp_out[i]);
                 end
             end
         end
         if (activation_function == step) begin
             if (t2s < 2) begin
-                step #(.WIDTH(WIDTH*2), .p_int(p_int*2)) stp (Y_temp_in[0], Y_temp_out[0]);
+                step #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS)) stp (Y_temp_in[0], Y_temp_out[0]);
             end else begin
                 for (i = 0; i < t2s; i++) begin : step
-                    step #(.WIDTH(WIDTH*2), .p_int(p_int*2)) stp (Y_temp_in[i], Y_temp_out[i]);
+                    step #(.WIDTH(WIDTH*2), .p_int(PRODUCT_INTEGER_BITS)) stp (Y_temp_in[i], Y_temp_out[i]);
                 end
             end
         end
@@ -210,10 +221,10 @@ module dense #(
                     if (t2s < 2) begin
                         if (activation_function == linear) begin
                             // Puxa direto de acc_reg para linear
-                            Y[counter_n] <= acc_reg[0][(WIDTH*2-1)-p_int-:WIDTH];
+                            Y[counter_n] <= acc_reg[0][WEIGHT_FRACTION_BITS +: WIDTH];
                         end else begin
                             // Y_temp_out agora tem o valor estável graças ao assign combinacional!
-                            Y[counter_n] <= Y_temp_out[0][(WIDTH*2-1)-p_int-:WIDTH];
+                            Y[counter_n] <= Y_temp_out[0][WEIGHT_FRACTION_BITS +: WIDTH];
                         end
                         
                         counter_n <= counter_n + 1'b1;
@@ -226,9 +237,9 @@ module dense #(
                     end else begin
                         for (int j = 0; j < t2s; j++) begin
                             if (activation_function == linear) begin
-                                Y[j+counter_n] <= acc_reg[j][(WIDTH*2-1)-p_int-:WIDTH];
+                                Y[j+counter_n] <= acc_reg[j][WEIGHT_FRACTION_BITS +: WIDTH];
                             end else begin
-                                Y[j+counter_n] <= Y_temp_out[j][(WIDTH*2-1)-p_int-:WIDTH];
+                                Y[j+counter_n] <= Y_temp_out[j][WEIGHT_FRACTION_BITS +: WIDTH];
                             end
                         end
                         

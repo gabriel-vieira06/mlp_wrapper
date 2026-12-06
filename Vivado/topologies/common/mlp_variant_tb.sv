@@ -26,7 +26,11 @@ module mlp_variant_tb #(
     longint cycles = 0;
     localparam MAX_CYCLES = 64'd4000000 * NUM_TESTS + 64'd10000;
 
-    mlp dut (
+    mlp
+`ifdef MLP_WEIGHT_FRACTION_BITS
+    #(.WEIGHT_FRACTION_BITS(`MLP_WEIGHT_FRACTION_BITS))
+`endif
+    dut (
         .clk(clk), .rst_n(rst_n),
         .s_axis_tdata(data_in), .s_axis_tvalid(data_valid),
         .s_axis_tready(ready_in), .s_axis_tlast(input_last),

@@ -30,6 +30,9 @@ Os arquivos do ambiente Colab são temporários. Para salvar diretamente no
 Google Drive, monte-o pela aba **Arquivos** do Colab e escolha em `OUTPUT_DIR`
 um caminho novo sob `/content/drive/MyDrive/`.
 
+Se a sessão do Colab já tiver um checkout anterior ao Q4.28, salve os
+resultados da sessão e use um ambiente novo para baixar a branch atual.
+
 ## Executar no Jupyter local
 
 Abra o notebook da topologia no Jupyter com o ambiente Python do repositório.
@@ -47,9 +50,11 @@ caminho que ainda não exista. Execute novamente a célula de parâmetros para
 gerar outro nome de execução.
 
 Para avaliar pesos já treinados, defina `EXISTING_MEMORIES` com o caminho dos
-arquivos `mlp_<topologia>_H*.mem`. Esse modo avalia o modelo inteiro com os
-pesos fornecidos. Para comparar com uma medição na placa, use os mesmos pesos e
-vieses que entraram na síntese do bitstream implantado.
+arquivos `mlp_<topologia>_H*.mem`. Esse modo copia os arquivos fornecidos
+byte a byte e avalia o modelo inteiro com as palavras originais. O arquivo
+`weight_format.txt` identifica o formato dos pesos e vieses. Diretórios sem
+esse arquivo são lidos no formato legado Q10.22. Para comparar com uma medição
+na placa, use o diretório de memória da síntese do bitstream implantado.
 
 ## Métricas e arquivos
 
@@ -58,19 +63,27 @@ dígito, F1 macro e ponderado, e matrizes de confusão com os rótulos
 verdadeiros nas linhas e as previsões nas colunas. Uma execução com treinamento
 também mostra a concordância entre o modelo PyTorch em ponto flutuante e a
 referência em ponto fixo. Ambos recebem os mesmos pixels dos lotes versionados.
-A referência inteira usa as palavras exportadas, preservando o alinhamento
-dos vieses e o truncamento no RTL. Para comparar com a placa, use as
-métricas do modo `rtl` e compare os acertos para o mesmo ID de lote. A
-latência e a vazão do FPGA são medidas pelo notebook executado na placa.
+Pixels, ativações e escores do RTL usam Q10.22. Para pesos e vieses em Q4.28,
+a referência inteira alinha os vieses com sinal à escala dos produtos.
+Para comparar com a placa, use as métricas do modo `rtl` para o mesmo ID de
+lote. A latência e a vazão do FPGA são medidas pelo notebook executado na placa.
 [Validação PYNQ-Z1](../PYNQ/notebooks/README.md)
 
-- **`mem/`** reúne os pesos e vieses em 32 bits com os nomes esperados pelo
-  Vivado. Passe este diretório após o diretório de saída no comando de criação
-  do projeto. [Geração do projeto](../scripts/README.md#create-a-topology-project)
+- **`mem/`** reúne os pesos e vieses com os nomes esperados pelo Vivado. As
+  novas exportações usam Q4.28, com quatro bits inteiros incluindo o sinal e
+  28 bits fracionários, e saturam no intervalo `[-8, 8 - 2^-28]`. Cada palavra
+  de 32 bits usa oito dígitos hexadecimais. Mantenha `weight_format.txt`, com
+  o conteúdo `Q4.28`, junto aos arquivos `.mem` para o script de geração do
+  projeto selecionar o formato. Passe o diretório `mem/` após o diretório de
+  saída no comando de criação.
+  [Geração do projeto](../scripts/README.md#create-a-topology-project)
 - **`metrics.json`** registra métricas e hashes para identificar os arquivos
   usados na execução.
 - **`predictions.csv`** registra rótulo, previsões e os dez escores inteiros
   do RTL por imagem.
+
+As estimativas de armazenamento usam palavras de 32 bits. A utilização de
+BRAM e DSP depende da síntese da topologia.
 
 Por exemplo, gere um projeto `256_128` com as memórias de uma execução
 usando um diretório de projeto novo e substituindo o caminho de `mem/`.

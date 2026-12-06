@@ -16,8 +16,8 @@ from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
 from mlp_fixed_point import (
-    BATCH_COUNT, CLASSES, IMAGES_PER_BATCH, SCALE,
-    export_memories, load_memories, load_test_batch, rtl_logits,
+    BATCH_COUNT, CLASSES, IMAGES_PER_BATCH, SCALE, WEIGHT_FORMAT_FILE,
+    export_memories, load_memories, load_test_batch, read_weight_format, rtl_logits,
 )
 
 
@@ -99,7 +99,7 @@ def _file_record(path):
 
 
 @torch.inference_mode()
-def _evaluate(model, layers, predictions_path):
+def _evaluate(model, layers, predictions_path, weight_format):
     true_batches = []
     batch_ids = []
     rtl_predictions = []
@@ -115,7 +115,7 @@ def _evaluate(model, layers, predictions_path):
 
         for batch in BATCH_IDS:
             pixels, labels = load_test_batch(TEST_DIR, batch)
-            scores = rtl_logits(pixels, layers)
+            scores = rtl_logits(pixels, layers, weight_format=weight_format)
             predicted_rtl = scores.argmax(axis=1)
             if model is not None:
                 float_inputs = torch.from_numpy(pixels.astype(np.float32) / np.float32(SCALE))
@@ -194,12 +194,19 @@ def run_experiment(
                 for kind in ("W", "B"):
                     name = f"mlp_{preset}_H{layer}{kind}.mem"
                     shutil.copyfile(existing_memories / name, mem_dir / name)
+            marker = existing_memories / WEIGHT_FORMAT_FILE
+            if marker.exists():
+                shutil.copyfile(marker, mem_dir / WEIGHT_FORMAT_FILE)
 
         # Evaluate the exact words that Vivado will use from the export directory.
+        weight_format = read_weight_format(mem_dir)
         fixed_layers = load_memories(mem_dir, preset, widths)
-        modes, agreement, test_files = _evaluate(model, fixed_layers, run_dir / "predictions.csv")
+        modes, agreement, test_files = _evaluate(
+            model, fixed_layers, run_dir / "predictions.csv", weight_format
+        )
         report = {
             "preset": preset, "widths": widths, "output_dir": str(output_dir),
+            "weight_format": weight_format,
             "training": trained, "exported_memories": [
                 _file_record(path) for path in sorted(mem_dir.glob("*.mem"))
             ],
@@ -220,6 +227,7 @@ def display_results(report):
     """Show aggregate, per-class, per-batch and confusion statistics in Jupyter."""
     from IPython.display import display
 
+    print(f"Formato dos pesos e vieses: {report['weight_format']}")
     names = {"float": "Ponto flutuante", "rtl": "Ponto fixo (RTL)"}
     summary = pd.DataFrame([
         {

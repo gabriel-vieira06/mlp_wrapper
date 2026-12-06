@@ -278,6 +278,8 @@ foreach name {test_samples test_labels} {
 }
 assert {[lsearch -exact $mutations {generic {BATCH_ID=0 NUM_TESTS=1000} sim_1}] >= 0} {Batch defaults changed}
 assert {[lsearch -exact $mutations {top mlp_variant_tb sim_1}] >= 0} {Simulation top changed}
+assert {[lsearch -exact $mutations {CONFIG.WEIGHT_FRACTION_BITS 28 mlp_0}] < 0} {Unmarked memories selected Q4.28 synthesis}
+assert {[lsearch -exact $mutations {verilog_define MLP_WEIGHT_FRACTION_BITS=28 sim_1}] < 0} {Unmarked memories selected Q4.28 simulation}
 assert {[lsearch -exact $mutations {CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ 50 processing_system7_0}] >= 0} {50 MHz clock changed}
 assert {[lsearch -exact $rtl_files [file join $topology_dir mlp.v]] >= 0} {Selected RTL adapter missing}
 assert {[lsearch -glob $rtl_files */sources_1/new/mlp.v] < 0} {Old fixed topology was imported}
@@ -353,6 +355,48 @@ cd $synth_dir
 assert {[catch {source [file join $output_dir stage_mlp_memories.tcl]} message]} {Invalid staged memory accepted}
 assert {[string match {*mlp_256_H2B.mem*} $message]} "Validation did not identify the file: $message"
 assert {[llength [glob -nocomplain *.mem]] == 0} {Synthesis hook copied an incomplete memory set}
+""")
+
+    def test_creator_configures_fraction_bits_from_memory_marker(self):
+        for memory_format in ("Q10.22", "Q4.28", "Q3.29"):
+            with self.subTest(memory_format=memory_format):
+                self.run_tcl(PROJECT_STUBS + f"\nset memory_format {memory_format}\n" + r"""
+set topology_dir [file join $repo_dir Vivado topologies 256]
+set override_dir [file join [file dirname $output_dir] custom_memories]
+file copy [file join $topology_dir mem] $override_dir
+set marker_path [file join $override_dir weight_format.txt]
+set marker [open $marker_path w]
+puts $marker $memory_format
+close $marker
+set argv [list $output_dir $override_dir]
+set entry [file join $topology_dir create_project.tcl]
+if {$memory_format eq "Q3.29"} {
+    assert {[catch {source $entry} message]} {Unsupported weight format accepted}
+    assert {[string match {*weight_format.txt*} $message]} "Validation did not identify the format marker: $message"
+    assert {$projects eq "" && ![file exists $output_dir]} {Project creation began before format validation}
+} else {
+    source $entry
+    set staged [open [file join $output_dir weight_format.txt] r]
+    assert {[string trim [read $staged]] eq $memory_format} {Staged marker differs from the requested format}
+    close $staged
+    set synth_override [lsearch -exact $mutations {CONFIG.WEIGHT_FRACTION_BITS 28 mlp_0}]
+    set sim_override [lsearch -exact $mutations {verilog_define MLP_WEIGHT_FRACTION_BITS=28 sim_1}]
+    assert {($synth_override >= 0) == ($memory_format eq "Q4.28")} {Synthesis fraction bits do not match the marker}
+    assert {($sim_override >= 0) == ($memory_format eq "Q4.28")} {Simulation fraction bits do not match the marker}
+    if {$memory_format eq "Q4.28"} {
+        set synth_dir [file join $output_dir mlp_256.runs synth_1]
+        file mkdir $synth_dir
+        cd $synth_dir
+        set hook [file join $output_dir stage_mlp_memories.tcl]
+        source $hook
+        assert {[llength [glob -nocomplain mlp_256_*.mem]] == 4} {Q4.28 synthesis memories were not staged}
+        file delete {*}[glob mlp_256_*.mem]
+        file delete [file join $output_dir weight_format.txt]
+        assert {[catch {source $hook} message]} {Synthesis accepted Q4.28 memories after the marker was removed}
+        assert {[string match {*Weight format changed*} $message]} "Unexpected synthesis error: $message"
+        assert {[llength [glob -nocomplain *.mem]] == 0} {Synthesis hook staged memories after a format mismatch}
+    }
+}
 """)
 
 

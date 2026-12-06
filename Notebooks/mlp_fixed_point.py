@@ -9,8 +9,13 @@ import numpy as np
 
 
 FRACTION_BITS = 22
-BIAS_SHIFT = 10
 SCALE = 1 << FRACTION_BITS
+LEGACY_WEIGHT_FORMAT = "Q10.22"
+EXPORT_WEIGHT_FORMAT = "Q4.28"
+WEIGHT_FORMAT_FILE = "weight_format.txt"
+WEIGHT_FRACTION_BITS = {LEGACY_WEIGHT_FORMAT: FRACTION_BITS, EXPORT_WEIGHT_FORMAT: 28}
+WEIGHT_SCALE = 1 << WEIGHT_FRACTION_BITS[EXPORT_WEIGHT_FORMAT]
+LEGACY_BIAS_SHIFT = 10
 MIN_WORD = -(1 << 31)
 MAX_WORD = (1 << 31) - 1
 MAX_UNSIGNED_WORD = (1 << 32) - 1
@@ -53,12 +58,12 @@ def _fixed_words(values):
     if not np.isfinite(values).all():
         raise ValueError("weights and biases must be finite")
     # Clip before scaling so even large finite values saturate without overflow.
-    scaled = np.clip(values, MIN_WORD / SCALE, MAX_WORD / SCALE) * SCALE
+    scaled = np.clip(values, MIN_WORD / WEIGHT_SCALE, MAX_WORD / WEIGHT_SCALE) * WEIGHT_SCALE
     return np.rint(scaled).astype(np.int32).view(np.uint32)
 
 
 def export_memories(directory, preset, layers):
-    """Export real-valued layers in Vivado's row-major two's-complement format."""
+    """Export row-major 32-bit Q4.28 memories and their Vivado format marker."""
     _validate_preset(preset)
     layers = _validated_layers(layers)
     directory = Path(directory)
@@ -74,8 +79,11 @@ def export_memories(directory, preset, layers):
                 with (staging / path.name).open("w", encoding="ascii", newline="\n") as stream:
                     np.savetxt(stream, words.ravel(), fmt="%08x")
                 paths.append(path)
+        marker = staging / WEIGHT_FORMAT_FILE
+        marker.write_text(f"{EXPORT_WEIGHT_FORMAT}\n", encoding="ascii")
         for path in paths:
             (staging / path.name).replace(path)
+        marker.replace(directory / WEIGHT_FORMAT_FILE)
     return tuple(paths)
 
 
@@ -98,7 +106,7 @@ def _read_words(path, count, pattern=HEX_WORD, maximum=MAX_UNSIGNED_WORD):
 
 
 def load_memories(directory, preset, widths):
-    """Load signed weights and unsigned bias words for the full width sequence."""
+    """Load signed weights and raw bias words for the full width sequence."""
     _validate_preset(preset)
     widths = tuple(map(integer_index, widths))
     if len(widths) < 2 or min(widths) < 1:
@@ -110,6 +118,18 @@ def load_memories(directory, preset, widths):
         bias = _read_words(_memory_path(directory, preset, index, "B"), outputs)
         result.append((weights.view(np.int32).reshape(outputs, inputs), bias))
     return result
+
+
+def read_weight_format(directory):
+    """Read the format marker, with unmarked directories treated as legacy."""
+    marker = Path(directory) / WEIGHT_FORMAT_FILE
+    try:
+        weight_format = marker.read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        return LEGACY_WEIGHT_FORMAT
+    if weight_format not in WEIGHT_FRACTION_BITS:
+        raise ValueError(f"{marker}: expected Q4.28 or Q10.22")
+    return weight_format
 
 
 def load_test_batch(directory, index):
@@ -127,8 +147,9 @@ def load_test_batch(directory, index):
     return samples.view(np.int32).reshape(IMAGES_PER_BATCH, PIXELS), labels.astype(np.intp)
 
 
-def rtl_logits(pixels, layers):
-    """Return raw signed RTL scores for one image or a matrix of images."""
+def rtl_logits(pixels, layers, *, weight_format=LEGACY_WEIGHT_FORMAT):
+    """Return signed Q10.22 scores using the RTL arithmetic of the chosen format."""
+    shift = WEIGHT_FRACTION_BITS[weight_format]
     layers = _validated_layers(layers)
     values = np.asarray(pixels, dtype=np.int32)
     if values.ndim not in (1, 2) or values.shape[-1] != layers[0][0].shape[1]:
@@ -139,9 +160,13 @@ def rtl_logits(pixels, layers):
         bias = bias.astype(np.uint32, copy=False)
         # Integer matmul and addition wrap modulo 2**64, like the RTL accumulator.
         accumulated = values.astype(np.int64) @ weights.T.astype(np.int64)
-        accumulated += bias.astype(np.int64) << BIAS_SHIFT
+        if weight_format == LEGACY_WEIGHT_FORMAT:
+            accumulated += bias.astype(np.int64) << LEGACY_BIAS_SHIFT
+        else:
+            # Align the signed Q4.28 bias to the product's 50 fraction bits.
+            accumulated += bias.view(np.int32).astype(np.int64) << FRACTION_BITS
         if index < len(layers) - 1:
             np.maximum(accumulated, 0, out=accumulated)
-        # Arithmetic shift followed by int32 truncation selects RTL bits [53:22].
-        values = (accumulated >> FRACTION_BITS).astype(np.int32)
+        # Return to Q10.22 by discarding the weight's fractional scaling.
+        values = (accumulated >> shift).astype(np.int32)
     return values

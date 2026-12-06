@@ -25,9 +25,27 @@ proc ::mlp_topology_project::memory_requirements {variant hidden} {
     return $requirements
 }
 
-proc ::mlp_topology_project::stage_synthesis_memories {project_dir requirements} {
+proc ::mlp_topology_project::read_weight_format {mem_dir} {
+    set marker [file join $mem_dir weight_format.txt]
+    if {![file exists $marker]} {
+        return Q10.22
+    }
+    set stream [open $marker r]
+    set weight_format [string trim [read $stream]]
+    close $stream
+    if {$weight_format ni {Q10.22 Q4.28}} {
+        error "Invalid weight format in $marker: expected Q4.28 or Q10.22."
+    }
+    return $weight_format
+}
+
+proc ::mlp_topology_project::stage_synthesis_memories {project_dir requirements {weight_format Q10.22}} {
     # The synthesis pre-hook runs in the run directory. Give $readmemh
     # the exact registered project copies, independent of Vivado's search path.
+    if {[read_weight_format $project_dir] ne $weight_format} {
+        error "Weight format changed after creating the project. Generate a new project for the new format."
+    }
+    puts "MLP weight format: $weight_format"
     validate_memories $project_dir $requirements
     dict for {name words} $requirements {
         set source [file join $project_dir $name]
@@ -128,6 +146,7 @@ proc ::mlp_topology_project::create {variant_dir argv} {
     }
 
     # All input checks happen before create_project or any output is written.
+    set weight_format [read_weight_format $mem_dir]
     set requirements [memory_requirements $variant [dict get $hidden_sizes $variant]]
     validate_memories $mem_dir $requirements
     set sources [list]
@@ -164,17 +183,24 @@ proc ::mlp_topology_project::create {variant_dir argv} {
         add_files -fileset sim_1 -norecurse $simulation_sources
         set_property top mlp_variant_tb [get_filesets sim_1]
         set_property generic {BATCH_ID=0 NUM_TESTS=1000} [get_filesets sim_1]
+        if {$weight_format eq "Q4.28"} {
+            set_property verilog_define {MLP_WEIGHT_FRACTION_BITS=28} [get_filesets sim_1]
+        }
         source $simulation_profile
         dict for {name expected} $requirements {
             set staged [file join $output_dir $name]
             file copy [file join $mem_dir $name] $staged
             add_files -norecurse $staged
         }
+        set marker [file join $mem_dir weight_format.txt]
+        if {[file isfile $marker]} {
+            file copy $marker $output_dir
+        }
         set synth_hook [file join $output_dir stage_mlp_memories.tcl]
         set stream [open $synth_hook w]
         set hook_status [catch {
             puts $stream [list source $project_script]
-            puts $stream [list ::mlp_topology_project::stage_synthesis_memories $output_dir $requirements]
+            puts $stream [list ::mlp_topology_project::stage_synthesis_memories $output_dir $requirements $weight_format]
         } hook_message hook_options]
         close $stream
         if {$hook_status} {
@@ -190,6 +216,9 @@ proc ::mlp_topology_project::create {variant_dir argv} {
         if {[llength $designs] != 1 || [llength [get_bd_cells -quiet mlp_0]] != 1} {
             error "Block-design creation failed: expected mlp_design.bd and module reference mlp_0."
         }
+        if {$weight_format eq "Q4.28"} {
+            set_property CONFIG.WEIGHT_FRACTION_BITS 28 [get_bd_cells mlp_0]
+        }
         # The old PYNQ export uses 25 MHz; preserve the current project's 50 MHz.
         set_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ 50 [get_bd_cells processing_system7_0]
         # Use the project sources and staged memories in the same synthesis run.
@@ -203,7 +232,7 @@ proc ::mlp_topology_project::create {variant_dir argv} {
         update_compile_order -fileset sources_1
         update_compile_order -fileset sim_1
         puts "Created [file join $output_dir mlp_${variant}.xpr]"
-        puts "Topology: 784 -> [join [dict get $hidden_sizes $variant] { -> }] -> 10; 32-bit weights; FCLK0=50 MHz."
+        puts "Topology: 784 -> [join [dict get $hidden_sizes $variant] { -> }] -> 10; weights and biases: $weight_format; FCLK0=50 MHz."
         puts "No synthesis or implementation was run. Device fit depends on the trained memory contents."
     } message options]
     cd $old_directory

@@ -3,7 +3,8 @@
 // 784 -> 500 -> 500 -> 10 preset. Compile only this variant's mlp.v.
 module mlp #(
     parameter WIDTH = 32,
-    parameter N_MULT = 2
+    parameter N_MULT = 2,
+    parameter WEIGHT_FRACTION_BITS = WIDTH - 10
 )(
     input  wire clk,
     input  wire rst_n,
@@ -25,6 +26,7 @@ module mlp #(
         .WIDTH(WIDTH),
         .P_INT(10),
         .N_MULT(N_MULT),
+        .WEIGHT_FRACTION_BITS(WEIGHT_FRACTION_BITS),
         .MEMORY_PREFIX("mlp_500_500_"),
         .INPUT_SIZE(784),
         .OUTPUT_SIZE(10),
