@@ -13,16 +13,30 @@ namespace eval ::mlp_topology_project {
         512_256_128 {512 256 128}]
 }
 
-proc ::mlp_topology_project::memory_requirements {hidden} {
+proc ::mlp_topology_project::memory_requirements {variant hidden} {
     set sizes [concat 784 $hidden 10]
     set requirements [dict create]
     for {set layer 1} {$layer < [llength $sizes]} {incr layer} {
         set inputs [lindex $sizes [expr {$layer - 1}]]
         set outputs [lindex $sizes $layer]
-        dict set requirements H${layer}W.mem [expr {$inputs * $outputs}]
-        dict set requirements H${layer}B.mem $outputs
+        dict set requirements mlp_${variant}_H${layer}W.mem [expr {$inputs * $outputs}]
+        dict set requirements mlp_${variant}_H${layer}B.mem $outputs
     }
     return $requirements
+}
+
+proc ::mlp_topology_project::stage_synthesis_memories {project_dir requirements} {
+    # The synthesis pre-hook runs in the run directory. Give $readmemh
+    # the exact registered project copies, independent of Vivado's search path.
+    validate_memories $project_dir $requirements
+    dict for {name words} $requirements {
+        set source [file join $project_dir $name]
+        set target [file join [pwd] $name]
+        if {$source ne $target} {
+            file copy -force $source $target
+        }
+        puts "MLP synthesis memory: $source -> $target ($words words)"
+    }
 }
 
 proc ::mlp_topology_project::validate_memories {mem_dir requirements} {
@@ -91,6 +105,7 @@ proc ::mlp_topology_project::create {variant_dir argv} {
         error "Unknown topology: $variant"
     }
     set repo_dir [file normalize [file join $variant_dir .. .. ..]]
+    set project_script [file join $repo_dir scripts create_topology_project.tcl]
     set rtl_dir [file join $repo_dir Vivado updated_mlp_wrapper.srcs sources_1 new]
     set output_dir [file normalize [file join [file dirname $repo_dir] mlp_${variant}_vivado]]
     set mem_dir [file join $variant_dir mem]
@@ -113,7 +128,7 @@ proc ::mlp_topology_project::create {variant_dir argv} {
     }
 
     # All input checks happen before create_project or any output is written.
-    set requirements [memory_requirements [dict get $hidden_sizes $variant]]
+    set requirements [memory_requirements $variant [dict get $hidden_sizes $variant]]
     validate_memories $mem_dir $requirements
     set sources [list]
     foreach name {ReLU.sv dense.sv hard_sigmoid.sv hard_tanh.sv leakyReLU.sv mem_behavioral_B.sv mem_behavioral_W.sv mult2c.sv step.sv} {
@@ -155,6 +170,17 @@ proc ::mlp_topology_project::create {variant_dir argv} {
             file copy [file join $mem_dir $name] $staged
             add_files -norecurse $staged
         }
+        set synth_hook [file join $output_dir stage_mlp_memories.tcl]
+        set stream [open $synth_hook w]
+        set hook_status [catch {
+            puts $stream [list source $project_script]
+            puts $stream [list ::mlp_topology_project::stage_synthesis_memories $output_dir $requirements]
+        } hook_message hook_options]
+        close $stream
+        if {$hook_status} {
+            return -options $hook_options $hook_message
+        }
+        set_property STEPS.SYNTH_DESIGN.TCL.PRE $synth_hook [get_runs synth_1]
         update_compile_order -fileset sources_1
 
         # This export supplies the complete original PS DDR/MIO and DMA wiring.
@@ -166,6 +192,8 @@ proc ::mlp_topology_project::create {variant_dir argv} {
         }
         # The old PYNQ export uses 25 MHz; preserve the current project's 50 MHz.
         set_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ 50 [get_bd_cells processing_system7_0]
+        # Use the project sources and staged memories in the same synthesis run.
+        set_property SYNTH_CHECKPOINT_MODE None $designs
         validate_bd_design
         save_bd_design
         generate_target all $designs

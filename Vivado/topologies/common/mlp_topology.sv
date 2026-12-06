@@ -9,7 +9,8 @@ module mlp_topology #(
     parameter int HIDDEN_LAYERS = 2,
     parameter int H1_SIZE = 64,
     parameter int H2_SIZE = 32,
-    parameter int H3_SIZE = 128
+    parameter int H3_SIZE = 128,
+    parameter string MEMORY_PREFIX = ""
 )(
     input  wire clk,
     input  wire rst,
@@ -105,7 +106,8 @@ module mlp_topology #(
         .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
         .INPUT_SIZE(INPUT_SIZE), .OUTPUT_SIZE(H1_SIZE),
         .ACTIVATION(2), .REGISTERED_INPUT(N_MULT == 1),
-        .WEIGHT_FILE("H1W.mem"), .BIAS_FILE("H1B.mem")
+        .WEIGHT_FILE({MEMORY_PREFIX, "H1W.mem"}),
+        .BIAS_FILE({MEMORY_PREFIX, "H1B.mem"})
     ) hidden1 (
         .clk(clk), .rst(rst), .start(start_h1),
         .x(input_parallel), .x_read(input_read), .addr_x(input_read_addr),
@@ -117,7 +119,9 @@ module mlp_topology #(
             mlp_topology_layer #(
                 .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
                 .INPUT_SIZE(H1_SIZE), .OUTPUT_SIZE(OUTPUT_SIZE),
-                .ACTIVATION(0), .WEIGHT_FILE("H2W.mem"), .BIAS_FILE("H2B.mem")
+                .ACTIVATION(0),
+                .WEIGHT_FILE({MEMORY_PREFIX, "H2W.mem"}),
+                .BIAS_FILE({MEMORY_PREFIX, "H2B.mem"})
             ) output_layer (
                 .clk(clk), .rst(rst), .start(h1_finish),
                 .x(h1_out), .x_read(unused_read), .addr_x(),
@@ -129,7 +133,9 @@ module mlp_topology #(
             mlp_topology_layer #(
                 .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
                 .INPUT_SIZE(H1_SIZE), .OUTPUT_SIZE(H2_SIZE),
-                .ACTIVATION(2), .WEIGHT_FILE("H2W.mem"), .BIAS_FILE("H2B.mem")
+                .ACTIVATION(2),
+                .WEIGHT_FILE({MEMORY_PREFIX, "H2W.mem"}),
+                .BIAS_FILE({MEMORY_PREFIX, "H2B.mem"})
             ) hidden2 (
                 .clk(clk), .rst(rst), .start(h1_finish),
                 .x(h1_out), .x_read(unused_read), .addr_x(),
@@ -140,7 +146,9 @@ module mlp_topology #(
                 mlp_topology_layer #(
                     .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
                     .INPUT_SIZE(H2_SIZE), .OUTPUT_SIZE(OUTPUT_SIZE),
-                    .ACTIVATION(0), .WEIGHT_FILE("H3W.mem"), .BIAS_FILE("H3B.mem")
+                    .ACTIVATION(0),
+                    .WEIGHT_FILE({MEMORY_PREFIX, "H3W.mem"}),
+                    .BIAS_FILE({MEMORY_PREFIX, "H3B.mem"})
                 ) output_layer (
                     .clk(clk), .rst(rst), .start(h2_finish),
                     .x(h2_out), .x_read(unused_read), .addr_x(),
@@ -152,7 +160,9 @@ module mlp_topology #(
                 mlp_topology_layer #(
                     .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
                     .INPUT_SIZE(H2_SIZE), .OUTPUT_SIZE(H3_SIZE),
-                    .ACTIVATION(2), .WEIGHT_FILE("H3W.mem"), .BIAS_FILE("H3B.mem")
+                    .ACTIVATION(2),
+                    .WEIGHT_FILE({MEMORY_PREFIX, "H3W.mem"}),
+                    .BIAS_FILE({MEMORY_PREFIX, "H3B.mem"})
                 ) hidden3 (
                     .clk(clk), .rst(rst), .start(h2_finish),
                     .x(h2_out), .x_read(unused_read), .addr_x(),
@@ -161,7 +171,9 @@ module mlp_topology #(
                 mlp_topology_layer #(
                     .WIDTH(WIDTH), .P_INT(P_INT), .N_MULT(N_MULT),
                     .INPUT_SIZE(H3_SIZE), .OUTPUT_SIZE(OUTPUT_SIZE),
-                    .ACTIVATION(0), .WEIGHT_FILE("H4W.mem"), .BIAS_FILE("H4B.mem")
+                    .ACTIVATION(0),
+                    .WEIGHT_FILE({MEMORY_PREFIX, "H4W.mem"}),
+                    .BIAS_FILE({MEMORY_PREFIX, "H4B.mem"})
                 ) output_layer (
                     .clk(clk), .rst(rst), .start(h3_finish),
                     .x(h3_out), .x_read(unused_read), .addr_x(),

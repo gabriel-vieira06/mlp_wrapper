@@ -41,11 +41,14 @@ vivado -mode batch -source Vivado/topologies/256_128/create_project.tcl \
   -tclargs ../mlp_256_128_revisao_2
 ```
 
-O script valida o formato hexadecimal e a quantidade de palavras de cada
-arquivo, copia os `H*W.mem` e `H*B.mem` para o diretório do projeto e registra
-como fontes as cópias. Para conferir o conteúdo, compare o SHA-256 de cada
-cópia ao arquivo de origem e registre os hashes do build.
-[Manifesto das quatro topologias alternativas](../Vivado/topologies/memory_manifest.json) ·
+O script exige o prefixo `mlp_<preset>_` também para memórias fornecidas
+em um diretório personalizado. Por exemplo, a primeira camada de
+`512_256_128` usa `mlp_512_256_128_H1W.mem` e `mlp_512_256_128_H1B.mem`.
+O script valida o formato hexadecimal e a quantidade de palavras, copia
+os arquivos para o diretório do projeto e registra as cópias como fontes.
+Para conferir o conteúdo, compare o SHA-256 de cada cópia ao arquivo de
+origem e registre os hashes do build.
+[Manifesto de pesos e biases](../Vivado/topologies/memory_manifest.json) ·
 [Manifesto dos lotes de teste](../Vivado/topologies/test_data/mnist_batches/manifest.json)
 
 Uma alteração futura no arquivo de origem exige criar outro projeto ou
@@ -56,7 +59,8 @@ Por exemplo, os dois hashes abaixo devem coincidir para o primeiro arquivo
 de pesos do projeto padrão `256_128`. Repita para cada memória.
 
 ```bash
-sha256sum Vivado/topologies/256_128/mem/H1W.mem ../mlp_256_128_vivado/H1W.mem
+sha256sum Vivado/topologies/256_128/mem/mlp_256_128_H1W.mem \
+  ../mlp_256_128_vivado/mlp_256_128_H1W.mem
 ```
 
 ### Conferir o projeto antes de rodar
@@ -166,6 +170,12 @@ Com a síntese concluída com sucesso, abra o resultado e gere os relatórios.
 O relatório hierárquico ajuda a separar o custo de `mlp_0` do restante do
 block design.
 
+Nos projetos atuais, o block design usa síntese global. Antes de
+`synth_design`, o hook de `synth_1` valida as cópias registradas e as copia
+para a pasta da run. No `runme.log`, confira as linhas `MLP synthesis memory`
+com caminhos e contagem de palavras, seguidas das mensagens de leitura e
+inferência de memória. Gere um projeto novo para usar esse fluxo.
+
 ```tcl
 open_run synth_1
 report_utilization -file [file join $reports synth_utilization.rpt]
@@ -176,6 +186,13 @@ launch_runs impl_1 -to_step route_design -jobs 4
 wait_on_run impl_1
 get_property STATUS [get_runs impl_1]
 ```
+
+Durante a implementação, o Vivado verifica se o netlist cabe no
+`xc7z020clg400-1`. Se a utilização real exceder a capacidade, procure erros
+de recursos, como `[DRC UTLZ-1]`, no `runme.log` de `impl_1`. Mantenha
+as verificações nativas ativas e só siga para o bitstream quando o
+roteamento terminar com sucesso. A decisão de capacidade deve usar o
+mapeamento físico que a síntese produziu.
 
 Com o roteamento concluído com sucesso, gere o conjunto pós-implementação.
 
@@ -199,6 +216,26 @@ clock, versão do Vivado e estratégia de implementação. Registre também
 `N_MULT`, hashes das memórias, lote, número de imagens, acertos e nome da run.
 
 ### Investigar a BRAM quase constante
+
+Nos três relatórios roteados analisados, a hierarquia tinha o número
+esperado de camadas, mas a ROM da primeira camada ocupava 104 RAMB36 em
+todos os casos.
+
+| Preset | Pesos esperados na primeira camada | RAMB36 em `hidden1/weight_rom` | RAMB18 |
+| --- | ---: | ---: | ---: |
+| `64_32` | 50.176 | 104 | 0 |
+| `256` | 200.704 | 104 | 0 |
+| `512_256_128` | 401.408 | 104 | 0 |
+
+O arquivo treinado da primeira camada de `512_256_128` contém 351.232
+palavras adicionais em relação à `64_32`, todas diferentes de zero.
+Na `512_256_128`, a segunda camada também aparece com apenas um RAMB36 e
+um RAMB18 para 131.072 pesos esperados, e a terceira com dois RAMB18 para
+32.768 pesos. O padrão é compatível com memórias carregadas de forma
+incompleta ou com o reaproveitamento dos nomes genéricos antigos. O
+relatório hierárquico registra recursos e instâncias. A identificação
+do arquivo realmente lido depende do log de síntese ou da inspeção da
+inicialização no netlist.
 
 A tabela mostra o espaço bruto necessário para armazenar os pesos em palavras
 de 32 bits. O cálculo divide `palavras × 32` por 36.864 bits, a capacidade

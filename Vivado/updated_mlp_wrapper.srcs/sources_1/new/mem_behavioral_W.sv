@@ -19,7 +19,16 @@ module mem_behavioral_W #(
     // asynchronous read implements these large weight tables in LUTs.
     (* rom_style = "block" *) logic [DATA_WIDTH-1:0] mem [DEPTH];
     
-    initial $readmemh (FILENAME, mem);
+    initial begin
+        // synthesis translate_off
+        integer memory_file;
+        memory_file = $fopen(FILENAME, "r");
+        if (memory_file == 0)
+            $fatal(1, "Missing weight memory: %s", FILENAME);
+        $fclose(memory_file);
+        // synthesis translate_on
+        $readmemh(FILENAME, mem);
+    end
     
     always_ff @(posedge clk) begin
         for (int i = 0; i < n_mult; i++) //n_mult

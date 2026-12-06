@@ -82,13 +82,13 @@ def dense_reference(values, weights, biases, relu: bool):
     return result
 
 
-def prepare_fixtures(directory: Path, hidden: tuple[int, ...], frames: int):
+def prepare_fixtures(directory: Path, hidden: tuple[int, ...], frames: int, memory_prefix: str):
     sizes = (784, *hidden, 10)
     matrices = []
     for layer, (inputs, outputs) in enumerate(zip(sizes, sizes[1:]), 1):
         weights, biases = layer_memories(inputs, outputs, layer, layer == len(sizes)-1)
-        write_mem(directory / f"H{layer}W.mem", [x for row in weights for x in row])
-        write_mem(directory / f"H{layer}B.mem", biases)
+        write_mem(directory / f"{memory_prefix}H{layer}W.mem", [x for row in weights for x in row])
+        write_mem(directory / f"{memory_prefix}H{layer}B.mem", biases)
         matrices.append((weights, biases))
     inputs = [[(((pixel*17 + frame*29) % 67) - 20) * (1 << 17) & MASK32
                for pixel in range(784)] for frame in range(frames)]
@@ -122,7 +122,8 @@ def test_topology(name: str, hidden: tuple[int, ...], frames: int,
                   output_stalls: bool = False) -> None:
     directory = root / name
     directory.mkdir()
-    expected = prepare_fixtures(directory, hidden, frames)
+    memory_prefix = f"mlp_{name}_" if adapter is not None else ""
+    expected = prepare_fixtures(directory, hidden, frames, memory_prefix)
     padded = (*hidden, 1, 1)[:3]
     parameters = [f"-GHIDDEN_LAYERS={len(hidden)}", f"-GH1_SIZE={padded[0]}",
                   f"-GH2_SIZE={padded[1]}", f"-GH3_SIZE={padded[2]}", f"-GFRAMES={frames}",

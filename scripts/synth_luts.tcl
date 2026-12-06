@@ -35,11 +35,27 @@ foreach protected_dir [list $repo_dir $rtl_dir] {
 set sources [list ReLU.sv dense.sv dense_wrapper.sv hard_sigmoid.sv \
     hard_tanh.sv leakyReLU.sv mem_behavioral_B.sv mem_behavioral_W.sv \
     mult2c.sv step.sv mlp.v]
-set memories [list H1W.mem H1B.mem H2W.mem H2B.mem H3W.mem H3B.mem]
-foreach name [concat $sources $memories] {
+foreach name $sources {
     if {![file isfile [file join $rtl_dir $name]]} {
         error "Missing input: [file join $rtl_dir $name]"
     }
+}
+
+# Archived wrappers still request the original unprefixed memory filenames.
+set wrapper [open [file join $rtl_dir dense_wrapper.sv] r]
+set wrapper_text [read $wrapper]
+close $wrapper
+set prefix ""
+if {[string first {"mlp_64_32_H1W.mem"} $wrapper_text] >= 0} {
+    set prefix mlp_64_32_
+}
+set memories [list]
+foreach suffix {H1W.mem H1B.mem H2W.mem H2B.mem H3W.mem H3B.mem} {
+    set name ${prefix}$suffix
+    if {![file isfile [file join $rtl_dir $name]]} {
+        error "Missing input: [file join $rtl_dir $name]"
+    }
+    lappend memories $name
 }
 file mkdir $output_dir
 foreach name $memories {

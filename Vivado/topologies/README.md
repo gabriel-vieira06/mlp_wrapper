@@ -33,9 +33,8 @@ the first layer.
 
 The supplied weight and bias memories for the four alternative sizes from
 `topologies_mem.zip` are included under their respective `mem/` directories.
-The archive's `mems/` directories were mapped to the `mem/` paths used by the
-project scripts.
-File lengths and SHA-256 hashes are recorded in `memory_manifest.json`.
+Each tracked memory has the prefix `mlp_<preset>_`. File lengths and SHA-256
+hashes, including the baseline memories, are recorded in `memory_manifest.json`.
 
 ## Trained memory files
 
@@ -43,6 +42,10 @@ The `64_32` script stages its six trained memory files directly from
 `Vivado/updated_mlp_wrapper.srcs/sources_1/new/`. The other presets use
 `Vivado/topologies/<preset>/mem`. To use a different trained model for the same
 topology, pass a memory directory containing the matching shapes below.
+Use the prefix on every file in that directory. For example, the first
+weight and bias files for `512_256_128` are
+`mlp_512_256_128_H1W.mem` and `mlp_512_256_128_H1B.mem`. Rename older
+unprefixed exports for the intended preset before passing their directory.
 
 Every nonempty line must contain exactly eight hexadecimal digits, representing
 one 32-bit two's-complement word. The current weight/input format has 22
@@ -52,7 +55,7 @@ order: all weights of neuron 0, then all weights of neuron 1, and so on. Biases
 follow output-neuron order. Do not include `0x` prefixes, address directives or
 comments in these trained memory files.
 
-| Preset | File | Required words |
+| Preset | Filename suffix after `mlp_<preset>_` | Required words |
 | --- | --- | ---: |
 | `64_32` | `H1W.mem` / `H1B.mem` | 50,176 / 64 |
 | | `H2W.mem` / `H2B.mem` | 2,048 / 32 |
@@ -112,6 +115,11 @@ After successful creation, open `<output>/mlp_<preset>.xpr`. The script:
    PYNQ Tcl export itself contains a 25 MHz setting.
 5. Generates `mlp_design_wrapper` as the synthesis top, and configures
    `mlp_variant_tb` as the simulation top with all ten paired MNIST batches.
+6. Configures global block-design synthesis and a `synth_1` pre-hook.
+   The hook revalidates the project's staged memory files and copies them
+   into the synthesis run directory under their topology-specific names.
+   Check the `MLP synthesis memory` lines and the subsequent `readmemh`
+   messages in the run log.
 
 The `.xpr`, generated IP, checkpoints, and simulation outputs live in the
 external project directory. Keep the checkout at the same location after

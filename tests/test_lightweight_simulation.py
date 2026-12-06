@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Vivado profile's Tcl control flow with explicit command stubs.
+"""Check Vivado project generation and XSim setup with explicit Tcl stubs.
 
 Run: python3 tests/test_lightweight_simulation.py
 These tests do not replace launching XSim in an installed Vivado 2022.2.
@@ -71,8 +71,10 @@ set rtl_files {}
 proc version {args} {return 2022.2}
 proc create_project {name output args} {set ::projects [list $name]}
 proc current_project {} {return [lindex $::projects 0]}
+proc get_runs {args} {return [lindex $args end]}
 proc add_files {args} {
-    if {[lsearch -exact $args -fileset] >= 0} {
+    set fileset_index [lsearch -exact $args -fileset]
+    if {$fileset_index >= 0 && [lindex $args [expr {$fileset_index + 1}]] eq "sim_1"} {
         set ::simulation_files [concat $::simulation_files [lindex $args end]]
     } else {
         set ::rtl_files [concat $::rtl_files [lindex $args end]]
@@ -224,25 +226,42 @@ assert {[llength $mutations] == 0} {Missing runtime partially changed settings}
         self.assertEqual(commands, ["run all"])
 
     def test_creator_preserves_batch_defaults_sources_and_50_mhz(self):
-        for topology, override_memories in (("256", False), ("64_32", False), ("64_32", True)):
+        cases = [
+            ("64_32", 3, False),
+            ("256", 2, False),
+            ("256_128", 3, False),
+            ("500_500", 3, False),
+            ("512_256_128", 4, False),
+            ("64_32", 3, True),
+        ]
+        for topology, layers, override_memories in cases:
             with self.subTest(topology=topology, override_memories=override_memories):
                 self.run_tcl(PROJECT_STUBS + f"""
 set topology {topology}
+set layers {layers}
 set override_memories {int(override_memories)}
 """ + r"""
 set topology_dir [file join $repo_dir Vivado topologies $topology]
 set argv [list $output_dir]
-set legacy_memory_dir [file join $repo_dir Vivado updated_mlp_wrapper.srcs sources_1 new]
-set legacy_memories {H1W.mem H1B.mem H2W.mem H2B.mem H3W.mem H3B.mem}
-set expected_memory_dir $legacy_memory_dir
+set expected_memory_dir [file join $topology_dir mem]
+if {$topology eq "64_32"} {
+    set expected_memory_dir [file join $repo_dir Vivado updated_mlp_wrapper.srcs sources_1 new]
+}
+set expected_memories {}
+for {set layer 1} {$layer <= $layers} {incr layer} {
+    foreach suffix {W B} {
+        lappend expected_memories mlp_${topology}_H${layer}${suffix}.mem
+    }
+}
 if {$override_memories} {
+    set default_memory_dir $expected_memory_dir
     set expected_memory_dir [file join [file dirname $output_dir] custom_memories]
     file mkdir $expected_memory_dir
-    foreach name $legacy_memories {
-        file copy [file join $legacy_memory_dir $name] $expected_memory_dir
+    foreach name $expected_memories {
+        file copy [file join $default_memory_dir $name] $expected_memory_dir
     }
     # Change one valid word to distinguish the override from the legacy default.
-    set stream [open [file join $expected_memory_dir H1W.mem] r+b]
+    set stream [open [file join $expected_memory_dir mlp_64_32_H1W.mem] r+b]
     puts -nonewline $stream 87654321
     close $stream
     lappend argv $expected_memory_dir
@@ -262,18 +281,78 @@ assert {[lsearch -exact $mutations {top mlp_variant_tb sim_1}] >= 0} {Simulation
 assert {[lsearch -exact $mutations {CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ 50 processing_system7_0}] >= 0} {50 MHz clock changed}
 assert {[lsearch -exact $rtl_files [file join $topology_dir mlp.v]] >= 0} {Selected RTL adapter missing}
 assert {[lsearch -glob $rtl_files */sources_1/new/mlp.v] < 0} {Old fixed topology was imported}
-if {$topology eq "64_32"} {
-    assert {[llength [lsearch -all -glob $rtl_files *.mem]] == 6} {Expected six memory sources}
-    foreach name $legacy_memories {
-        set staged [file join $output_dir $name]
-        assert {[lsearch -exact $rtl_files $staged] >= 0} "Staged memory $name was not added to the project"
-        set expected [open [file join $expected_memory_dir $name] rb]
-        set actual [open $staged rb]
-        assert {[read $actual] eq [read $expected]} "Staged memory $name differs from its source"
-        close $actual
-        close $expected
+set design_path [file join $output_dir mlp_design.bd]
+assert {[lsearch -exact $mutations [list SYNTH_CHECKPOINT_MODE None $design_path]] >= 0} {Block design should use global synthesis}
+set hook ""
+foreach mutation $mutations {
+    if {[lindex $mutation 0] eq "STEPS.SYNTH_DESIGN.TCL.PRE" && [lindex $mutation 2] eq "synth_1"} {
+        set hook [lindex $mutation 1]
     }
 }
+assert {[file isfile $hook]} {Missing synth_1 memory staging hook}
+set synth_dir [file join $output_dir mlp_${topology}.runs synth_1]
+file mkdir $synth_dir
+set original_dir [pwd]
+cd $synth_dir
+source $hook
+cd $original_dir
+set memory_sources [lsearch -all -inline -glob $rtl_files *.mem]
+assert {[llength $memory_sources] == [llength $expected_memories]} {Wrong number of memory sources}
+foreach name $expected_memories {
+    set staged [lsearch -inline -glob $memory_sources */$name]
+    assert {$staged ne "" && [string first "$output_dir/" $staged] == 0} "Missing staged memory $name"
+    set expected [open [file join $expected_memory_dir $name] rb]
+    set actual [open $staged rb]
+    set expected_contents [read $expected]
+    assert {[read $actual] eq $expected_contents} "Staged memory $name differs from its source"
+    close $actual
+    close $expected
+    set synth_memory [open [file join $synth_dir $name] rb]
+    assert {[read $synth_memory] eq $expected_contents} "synth_1 memory $name differs from its source"
+    close $synth_memory
+}
+""")
+
+    def test_creator_rejects_missing_or_truncated_memory_before_creating_project(self):
+        for invalid in ("missing", "truncated"):
+            with self.subTest(invalid=invalid):
+                self.run_tcl(PROJECT_STUBS + f"\nset invalid {invalid}\n" + r"""
+set entry [file join $repo_dir Vivado topologies 64_32 create_project.tcl]
+set default_memory_dir [file join $repo_dir Vivado updated_mlp_wrapper.srcs sources_1 new]
+set override_dir [file join [file dirname $output_dir] custom_memories]
+file mkdir $override_dir
+foreach memory [glob -directory $default_memory_dir mlp_64_32_*.mem] {
+    file copy $memory $override_dir
+}
+set required_file [file join $override_dir mlp_64_32_H1W.mem]
+if {$invalid eq "missing"} {
+    # A complete legacy-named memory cannot satisfy the canonical requirement.
+    file rename $required_file [file join $override_dir H1W.mem]
+} else {
+    set stream [open $required_file w]
+    puts $stream 00000000
+    close $stream
+}
+set argv [list $output_dir $override_dir]
+assert {[catch {source $entry} message]} {Invalid model accepted}
+assert {[string match {*mlp_64_32_H1W.mem*} $message]} "Validation did not identify the file: $message"
+assert {$projects eq "" && ![file exists $output_dir]} {Project creation began before memory validation}
+""")
+
+    def test_synthesis_hook_validates_all_memories_before_copying(self):
+        self.run_tcl(PROJECT_STUBS + r"""
+set argv [list $output_dir]
+source [file join $repo_dir Vivado topologies 256 create_project.tcl]
+set truncated [file join $output_dir mlp_256_H2B.mem]
+set stream [open $truncated w]
+puts $stream 00000000
+close $stream
+set synth_dir [file join $output_dir mlp_256.runs synth_1]
+file mkdir $synth_dir
+cd $synth_dir
+assert {[catch {source [file join $output_dir stage_mlp_memories.tcl]} message]} {Invalid staged memory accepted}
+assert {[string match {*mlp_256_H2B.mem*} $message]} "Validation did not identify the file: $message"
+assert {[llength [glob -nocomplain *.mem]] == 0} {Synthesis hook copied an incomplete memory set}
 """)
 
 

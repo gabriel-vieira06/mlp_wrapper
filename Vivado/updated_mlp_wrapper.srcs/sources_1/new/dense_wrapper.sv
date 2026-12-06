@@ -237,7 +237,7 @@ module dense_wrapper #(
     mem_behavioral_W #(
         .ADDR_WIDTH($clog2(H1_IN_SIZE*H1_OUT_SIZE)),
         .DEPTH(H1_IN_SIZE*H1_OUT_SIZE),
-        .FILENAME("H1W.mem"),
+        .FILENAME("mlp_64_32_H1W.mem"),
         .n_mult(N_MULT)
     ) H1_W_mem (
         .clk(clk),
@@ -248,7 +248,7 @@ module dense_wrapper #(
     mem_behavioral_W #(
         .ADDR_WIDTH($clog2(H2_IN_SIZE*H2_OUT_SIZE)),
         .DEPTH(H2_IN_SIZE*H2_OUT_SIZE),
-        .FILENAME("H2W.mem"),
+        .FILENAME("mlp_64_32_H2W.mem"),
         .n_mult(N_MULT)
     ) H2_W_mem (
         .clk(clk),
@@ -259,7 +259,7 @@ module dense_wrapper #(
     mem_behavioral_W #(
         .ADDR_WIDTH($clog2(H3_IN_SIZE*H3_OUT_SIZE)),
         .DEPTH(H3_IN_SIZE*H3_OUT_SIZE),
-        .FILENAME("H3W.mem"),
+        .FILENAME("mlp_64_32_H3W.mem"),
         .n_mult(N_MULT)
     ) H3_W_mem (
         .clk(clk),
@@ -271,7 +271,7 @@ module dense_wrapper #(
         .ADDR_WIDTH($clog2(H1_OUT_SIZE)),
         .t2s(h1_t2s),
         .DEPTH(H1_OUT_SIZE),
-        .FILENAME("H1B.mem")
+        .FILENAME("mlp_64_32_H1B.mem")
     ) H1_B_mem (
         //.clk(clk),
         .addr(H1_addr_b),
@@ -282,7 +282,7 @@ module dense_wrapper #(
         .ADDR_WIDTH($clog2(H2_OUT_SIZE)),
         .t2s(h2_t2s),
         .DEPTH(H2_OUT_SIZE),
-        .FILENAME("H2B.mem")
+        .FILENAME("mlp_64_32_H2B.mem")
     ) H2_B_mem (
         //.clk(clk),
         .addr(H2_addr_b),
@@ -293,7 +293,7 @@ module dense_wrapper #(
         .ADDR_WIDTH($clog2(H3_OUT_SIZE)),
         .t2s(h3_t2s),
         .DEPTH(H3_OUT_SIZE),
-        .FILENAME("H3B.mem")
+        .FILENAME("mlp_64_32_H3B.mem")
     ) H3_B_mem (
         //.clk(clk),
         .addr(H3_addr_b),

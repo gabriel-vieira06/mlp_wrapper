@@ -65,6 +65,10 @@ No synthesis, implementation or bitstream run is launched.
 New projects automatically receive the lightweight XSim evaluation profile
 described below.
 
+Custom memory directories use the same `mlp_<preset>_H<n>{W,B}.mem` names
+as the bundled memories. During `synth_1`, the pre-hook validates the staged
+memory files again and copies them into the run directory for `$readmemh`.
+
 Trained memories are copied into the output directory. Editing the source
 memories later does not change those staged copies. RTL paths reference the
 checkout, so keep the checkout in place while using the generated project.

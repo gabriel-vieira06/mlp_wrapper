@@ -25,6 +25,7 @@ module mlp #(
         .WIDTH(WIDTH),
         .P_INT(10),
         .N_MULT(N_MULT),
+        .MEMORY_PREFIX("mlp_512_256_128_"),
         .INPUT_SIZE(784),
         .OUTPUT_SIZE(10),
         .HIDDEN_LAYERS(3),

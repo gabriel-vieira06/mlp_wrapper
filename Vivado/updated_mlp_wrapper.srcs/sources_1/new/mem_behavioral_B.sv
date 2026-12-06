@@ -17,7 +17,16 @@ module mem_behavioral_B #(
     
     logic [DATA_WIDTH-1:0] mem [DEPTH];
     
-    initial $readmemh (FILENAME, mem);
+    initial begin
+        // synthesis translate_off
+        integer memory_file;
+        memory_file = $fopen(FILENAME, "r");
+        if (memory_file == 0)
+            $fatal(1, "Missing bias memory: %s", FILENAME);
+        $fclose(memory_file);
+        // synthesis translate_on
+        $readmemh(FILENAME, mem);
+    end
     
     always_comb begin
     //always_ff @(posedge clk) begin

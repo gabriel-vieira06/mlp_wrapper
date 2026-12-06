@@ -54,7 +54,7 @@ def build(rtl: Path, target: str, directory: Path, parameters: list[str]) -> Pat
     return directory / "obj" / f"V{target}"
 
 
-def prepare_fixtures(directory: Path, samples: int) -> None:
+def prepare_fixtures(rtl: Path, directory: Path, samples: int) -> None:
     for name, count in (("test_samples.mem", samples * 784), ("test_labels.mem", samples)):
         with (FIXTURES / name).open() as source:
             lines = list(itertools.islice(source, count))
@@ -62,8 +62,16 @@ def prepare_fixtures(directory: Path, samples: int) -> None:
             raise ValueError(f"Fixture {name} has only {len(lines)} of {count} required lines")
         # Verilator rejects readmemh files longer than the destination array.
         (directory / name).write_text("".join(lines))
+    # Compare both RTL versions using the same trained bytes. Historical
+    # wrappers require the unprefixed filenames in their own run directory.
+    prefix = "mlp_64_32_"
+    wrapper = (rtl / "dense_wrapper.sv").read_text()
+    fixture_prefix = prefix if f'"{prefix}H1W.mem"' in wrapper else ""
     for name in ("H1W.mem", "H1B.mem", "H2W.mem", "H2B.mem", "H3W.mem", "H3B.mem"):
-        (directory / name).symlink_to(RTL / name)
+        memory = RTL / f"{prefix}{name}"
+        if not memory.is_file():
+            raise FileNotFoundError(f"Missing trained memory: {memory}")
+        (directory / f"{fixture_prefix}{name}").symlink_to(memory)
 
 
 def simulate(rtl: Path, directory: Path, samples: int, lanes: int) -> list[str]:
@@ -71,7 +79,7 @@ def simulate(rtl: Path, directory: Path, samples: int, lanes: int) -> list[str]:
         rtl, "mlp_regression_tb", directory,
         [f"-GNUM_TESTS={samples}", f"-GN_MULT={lanes}"],
     )
-    prepare_fixtures(directory, samples)
+    prepare_fixtures(rtl, directory, samples)
     text = run([str(executable)], directory, directory / "simulation.log")
     summary = re.search(r"PASS: (\d+) frames, (\d+) logits, (\d+) correct predictions, (\d+) cycles", text)
     if not summary or (int(summary[1]), int(summary[2])) != (samples, samples * 10):
