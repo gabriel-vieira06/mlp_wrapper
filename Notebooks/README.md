@@ -4,6 +4,9 @@ Cada notebook treina uma topologia em CPU, exporta os pesos e vieses para o
 Vivado e avalia as 10.000 imagens dos dez lotes do repositório. Os mesmos
 lotes são usados nos notebooks de validação PYNQ-Z1.
 
+Os [notebooks do estudo de PTQ](README_PTQ.md) usam partições próprias de
+calibração e validação para comparar formatos de largura reduzida por camada.
+
 | Topologia | Camadas | Notebook no repositório | Google Colab |
 | --- | --- | --- | --- |
 | `64_32` | 784 → 64 → 32 → 10 | [Treinar 64_32](backup_mlp_train_and_export.ipynb) | [Abrir 64_32 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/topologies/Notebooks/backup_mlp_train_and_export.ipynb) |
