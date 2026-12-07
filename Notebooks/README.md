@@ -1,19 +1,20 @@
 # Treinamento, exportação e avaliação MNIST
 
-Cada notebook treina uma topologia em CPU, exporta os pesos e vieses para o
-Vivado e avalia as 10.000 imagens dos dez lotes do repositório. Os mesmos
-lotes são usados nos notebooks de validação PYNQ-Z1.
-
 Os [notebooks do estudo de PTQ](README_PTQ.md) usam partições próprias de
 calibração e validação para comparar formatos de largura reduzida por camada.
 
-| Topologia | Camadas | Notebook no repositório | Google Colab |
+O fluxo de treinamento e exportação de 32 bits está documentado abaixo.
+Seus notebooks estão disponíveis no histórico do Git. Cada um treina uma
+topologia em CPU, exporta os pesos e vieses para o Vivado e avalia as
+10.000 imagens dos dez lotes usados na validação PYNQ-Z1.
+
+| Topologia | Camadas | Notebook no histórico | Google Colab |
 | --- | --- | --- | --- |
-| `64_32` | 784 → 64 → 32 → 10 | [Treinar 64_32](backup_mlp_train_and_export.ipynb) | [Abrir 64_32 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/topologies/Notebooks/backup_mlp_train_and_export.ipynb) |
-| `256` | 784 → 256 → 10 | [Treinar 256](mlp_256_train_and_export.ipynb) | [Abrir 256 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/topologies/Notebooks/mlp_256_train_and_export.ipynb) |
-| `256_128` | 784 → 256 → 128 → 10 | [Treinar 256_128](mlp_256_128_train_and_export.ipynb) | [Abrir 256_128 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/topologies/Notebooks/mlp_256_128_train_and_export.ipynb) |
-| `500_500` | 784 → 500 → 500 → 10 | [Treinar 500_500](mlp_500_500_train_and_export.ipynb) | [Abrir 500_500 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/topologies/Notebooks/mlp_500_500_train_and_export.ipynb) |
-| `512_256_128` | 784 → 512 → 256 → 128 → 10 | [Treinar 512_256_128](mlp_512_256_128_train_and_export.ipynb) | [Abrir 512_256_128 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/topologies/Notebooks/mlp_512_256_128_train_and_export.ipynb) |
+| `64_32` | 784 → 64 → 32 → 10 | [Treinar 64_32](https://github.com/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/backup_mlp_train_and_export.ipynb) | [Abrir 64_32 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/backup_mlp_train_and_export.ipynb) |
+| `256` | 784 → 256 → 10 | [Treinar 256](https://github.com/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_256_train_and_export.ipynb) | [Abrir 256 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_256_train_and_export.ipynb) |
+| `256_128` | 784 → 256 → 128 → 10 | [Treinar 256_128](https://github.com/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_256_128_train_and_export.ipynb) | [Abrir 256_128 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_256_128_train_and_export.ipynb) |
+| `500_500` | 784 → 500 → 500 → 10 | [Treinar 500_500](https://github.com/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_500_500_train_and_export.ipynb) | [Abrir 500_500 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_500_500_train_and_export.ipynb) |
+| `512_256_128` | 784 → 512 → 256 → 128 → 10 | [Treinar 512_256_128](https://github.com/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_512_256_128_train_and_export.ipynb) | [Abrir 512_256_128 no Colab](https://colab.research.google.com/github/gabriel-vieira06/mlp_wrapper/blob/ea41f5b4b75b13a87dcd95a027b4bb526bb41021/Notebooks/mlp_512_256_128_train_and_export.ipynb) |
 
 ## Executar no Google Colab
 
