@@ -233,20 +233,12 @@ registrada, inclusive quando ela não for múltipla de quatro. Os logits
 inteiros em `quantized_reference.npz` seguem os mesmos índices de teste
 das previsões e permitem comparar o testbench bit a bit.
 
-As memórias PTQ exigem um datapath SystemVerilog com larguras por
-camada, vieses já alinhados, extensão de sinal, política de overflow
-e reescala implementadas de acordo com `quantization.json`. Os
-adaptadores existentes esperam palavras de 32 bits e as convenções
-E1/E2. Na integração, será necessário definir o tratamento dos bytes
-de entrada na fronteira AXI, validar a ordem de acumulação e o
-endereçamento para `N_MULT`, adaptar ReLU e logits, e comparar os
-códigos exportados no testbench antes de avaliar recursos e acurácia
-na placa. A ROM de pesos atual lê endereços consecutivos de forma
-síncrona. A ROM de vieses lê de forma combinacional e replica a mesma
-palavra quando há várias pistas. Se a integração processar vários
-neurônios simultaneamente, revise como cada pista recebe seu próprio
-bias antes de comparar os logits.
-[`mlp_topology.sv`](../Vivado/topologies/common/mlp_topology.sv)
+Os projetos PTQ para a PYNQ-Z1 consomem essas memórias com as larguras e
+escalas do manifesto. As configurações recomendadas ficam em
+`selected_configurations/`. As demais configurações inteiras válidas ficam
+em `validation_configurations/`, com dois vetores de validação. As referências
+E1 e E2 ficam em `legacy_configurations/`, com memórias de 32 bits.
+[Configurações disponíveis, interface DMA e criação dos projetos Vivado](../Vivado/ptq/README.md)
 
 ## Testes sem treino completo
 

@@ -6,6 +6,9 @@ root. Tcl simulation commands run inside the Vivado Tcl console.
 
 | Script | Purpose | Requirements |
 | --- | --- | --- |
+| [create_ptq_project.tcl](create_ptq_project.tcl) | Create a Zynq/DMA project from a calibrated PTQ export. [Presets and usage](../Vivado/ptq/README.md) | Vivado 2022.2, Python 3 |
+| [configure_ptq_batch_simulation.tcl](configure_ptq_batch_simulation.tcl) | Configure ten MNIST batches in an existing open PTQ project | Vivado 2022.2, Python 3 |
+| [compare_ptq_batch.py](compare_ptq_batch.py) | Compare batch metrics, classes and signed logits against the exporting notebook | Repository Python environment |
 | [create_topology_project.tcl](create_topology_project.tcl) | Shared helper that creates a complete Zynq/DMA project for a selected topology | Vivado 2022.2 with Zynq-7000 device support |
 | [configure_lightweight_simulation.tcl](configure_lightweight_simulation.tcl) | Apply a low-memory evaluation profile to the open topology project | Vivado 2022.2; simulation closed |
 | [xsim_run_batch.tcl](xsim_run_batch.tcl) | Internal XSim runtime selected by the evaluation profile; runs the batch without adding waves | Called by XSim, not a standalone project generator |

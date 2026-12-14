@@ -112,6 +112,31 @@ proc ::mlp_topology_project::simulation_sources {repo_dir} {
     return $sources
 }
 
+proc ::mlp_topology_project::build_block_design {bd_script weight_format} {
+    # This export supplies the complete original PS DDR/MIO and DMA wiring.
+    # Its no-project fallback is deliberately avoided by creating ours first.
+    source $bd_script
+    set designs [get_files -quiet */mlp_design.bd]
+    if {[llength $designs] != 1 || [llength [get_bd_cells -quiet mlp_0]] != 1} {
+        error "Block-design creation failed: expected mlp_design.bd and module reference mlp_0."
+    }
+    if {$weight_format eq "Q4.28"} {
+        set_property CONFIG.WEIGHT_FRACTION_BITS 28 [get_bd_cells mlp_0]
+    }
+    # The old PYNQ export uses 25 MHz; preserve the current project's 50 MHz.
+    set_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ 50 [get_bd_cells processing_system7_0]
+    # Use the project sources and staged memories in the same synthesis run.
+    set_property SYNTH_CHECKPOINT_MODE None $designs
+    validate_bd_design
+    save_bd_design
+    generate_target all $designs
+    set wrappers [make_wrapper -files $designs -top]
+    add_files -norecurse $wrappers
+    set_property top mlp_design_wrapper [get_filesets sources_1]
+    update_compile_order -fileset sources_1
+    update_compile_order -fileset sim_1
+}
+
 proc ::mlp_topology_project::create {variant_dir argv} {
     variable hidden_sizes
     if {[llength $argv] > 2} {
@@ -209,28 +234,7 @@ proc ::mlp_topology_project::create {variant_dir argv} {
         set_property STEPS.SYNTH_DESIGN.TCL.PRE $synth_hook [get_runs synth_1]
         update_compile_order -fileset sources_1
 
-        # This export supplies the complete original PS DDR/MIO and DMA wiring.
-        # Its no-project fallback is deliberately avoided by creating ours first.
-        source $bd_script
-        set designs [get_files -quiet */mlp_design.bd]
-        if {[llength $designs] != 1 || [llength [get_bd_cells -quiet mlp_0]] != 1} {
-            error "Block-design creation failed: expected mlp_design.bd and module reference mlp_0."
-        }
-        if {$weight_format eq "Q4.28"} {
-            set_property CONFIG.WEIGHT_FRACTION_BITS 28 [get_bd_cells mlp_0]
-        }
-        # The old PYNQ export uses 25 MHz; preserve the current project's 50 MHz.
-        set_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ 50 [get_bd_cells processing_system7_0]
-        # Use the project sources and staged memories in the same synthesis run.
-        set_property SYNTH_CHECKPOINT_MODE None $designs
-        validate_bd_design
-        save_bd_design
-        generate_target all $designs
-        set wrappers [make_wrapper -files $designs -top]
-        add_files -norecurse $wrappers
-        set_property top mlp_design_wrapper [get_filesets sources_1]
-        update_compile_order -fileset sources_1
-        update_compile_order -fileset sim_1
+        build_block_design $bd_script $weight_format
         puts "Created [file join $output_dir mlp_${variant}.xpr]"
         puts "Topology: 784 -> [join [dict get $hidden_sizes $variant] { -> }] -> 10; weights and biases: $weight_format; FCLK0=50 MHz."
         puts "No synthesis or implementation was run. Device fit depends on the trained memory contents."

@@ -26,6 +26,12 @@ module mlp_variant_tb #(
     longint cycles = 0;
     localparam MAX_CYCLES = 64'd4000000 * NUM_TESTS + 64'd10000;
 
+    bit finished = 0;
+`ifdef MLP_PTQ_BATCH
+    bit awaiting_first_pixel = 1;
+    `include "ptq_batch_metrics.svh"
+`endif
+
     mlp
 `ifdef MLP_WEIGHT_FRACTION_BITS
     #(.WEIGHT_FRACTION_BITS(`MLP_WEIGHT_FRACTION_BITS))
@@ -79,12 +85,19 @@ module mlp_variant_tb #(
         end
     endtask
 
-    always #10 clk = ~clk; // 50 MHz, matching the block design.
+    initial while (!finished) #10 clk = ~clk; // 50 MHz, matching the block design.
 
     always @(posedge clk) begin
         cycles++;
         if (cycles > MAX_CYCLES)
             $fatal(1, "Timeout: %0d/%0d complete frames", frames_done, NUM_TESTS);
+`ifdef MLP_PTQ_BATCH
+        if (awaiting_first_pixel && rst_n && data_valid && ready_in) begin
+            frame_start = cycles;
+            if (frames_done == 0) batch_start = cycles;
+            awaiting_first_pixel = 0;
+        end
+`endif
         if (rst_n && data_out_valid) begin
             if (frames_done >= NUM_TESTS || data_out_last !== (output_index == 9))
                 $fatal(1, "Unexpected output/last at frame %0d, score %0d",
@@ -94,7 +107,14 @@ module mlp_variant_tb #(
                 max_score = $signed(data_out);
                 prediction = output_index;
             end
+`ifdef MLP_PTQ_BATCH
+            logits[output_index] = $signed(data_out);
+`endif
             if (data_out_last) begin
+`ifdef MLP_PTQ_BATCH
+                record_ptq_prediction();
+                awaiting_first_pixel = 1;
+`endif
                 if (prediction == current_label) correct++;
                 $fdisplay(log_file, "Image %0d: predicted=%0d expected=%0d",
                           BATCH_ID*1000 + frames_done, prediction, current_label);
@@ -120,6 +140,9 @@ module mlp_variant_tb #(
                    samples_filename, labels_filename, log_filename);
         $display("MNIST batch %0d: %s, %s; evaluating %0d images",
                  BATCH_ID, samples_filename, labels_filename, NUM_TESTS);
+`ifdef MLP_PTQ_BATCH
+        open_ptq_reports();
+`endif
         repeat (4) @(negedge clk);
         rst_n = 1;
         for (integer image = 0; image < NUM_TESTS; image++) begin
@@ -132,6 +155,13 @@ module mlp_variant_tb #(
                 if (scanned != 1 || $isunknown(data_in))
                     $fatal(1, "Invalid or missing MNIST pixel at image %0d pixel %0d",
                            image, pixel);
+`ifdef MLP_PTQ_BATCH
+                // Reverse the legacy Q10.22 encoding of byte/255. Its rounding
+                // error is far below half a byte even for the Float32 exporter.
+                if (data_in > 32'h00400000)
+                    $fatal(1, "Out-of-range Q10.22 pixel at image %0d pixel %0d", image, pixel);
+                data_in = pixel_codes[(data_in * 255 + 2097152) >> 22];
+`endif
                 data_valid = 1;
                 input_last = (pixel == 783);
                 // Hold this pixel/valid/last across any input backpressure.
@@ -150,6 +180,10 @@ module mlp_variant_tb #(
         $fclose(log_file);
         $display("Batch %0d completed %0d images, %0d correct, accuracy %.2f%%",
                  BATCH_ID, frames_done, correct, 100.0*correct/NUM_TESTS);
+`ifdef MLP_PTQ_BATCH
+        report_ptq_metrics();
+`endif
+        finished = 1;
         $finish;
     end
 endmodule

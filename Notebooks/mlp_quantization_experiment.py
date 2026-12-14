@@ -20,7 +20,7 @@ from mlp_calibration import (
 )
 from mlp_hardware_estimation import estimate_hardware, estimate_integer_hardware
 from mlp_integer_inference import infer_integer, prepare_layer
-from mlp_fixed_point import LEGACY_BIAS_SHIFT
+from mlp_fixed_point import LEGACY_BIAS_SHIFT, WEIGHT_FORMAT_FILE
 from mlp_ptq_export import refresh_manifest, sha256_file, write_csv, write_hex_words, write_json
 from mlp_ptq_legacy import infer_legacy, prepare_legacy
 from mlp_ptq_metrics import classification_metrics, layer_error
@@ -673,7 +673,7 @@ class ExperimentRunner:
         self._stage = "selected"
         return self
 
-    def _export_candidate(self, path, spec, prepared, inputs, logits, labels, validity):
+    def _export_candidate(self, path, spec, prepared, inputs, logits, labels, validity, *, split="test"):
         path.mkdir()
         mem_dir = path / "mem"
         mem_dir.mkdir()
@@ -703,7 +703,8 @@ class ExperimentRunner:
             "topology": self.dimensions, "quantization_method": "symmetric_power_of_two",
             "rounding": "nearest_even", "overflow_policy": "flag_and_disqualify",
             "requantization_policy": "saturate", "validation_status": "ok",
-            "test_status": validity,
+            "test_status": validity if split == "test" else None,
+            "reference_split": split,
             "reference_vector_status": (
                 "valid" if validity == "ok" else "diagnostic_only_accumulator_or_bias_overflow"
             ),
@@ -717,9 +718,29 @@ class ExperimentRunner:
             "relu_before_requantization": True, "classes": self.dimensions[-1],
             "prediction_rule": "argmax, first index on ties",
             "specification": asdict(spec), "layers": records, "hardware": hardware,
-            "rtl_directly_compatible": False,
+            "rtl_directly_compatible": (validity == "ok" and input_format.bits <= 32
+                                        and layers[-1].output_format.bits <= 32),
         })
+        if validity == "ok" and max(input_format.bits, layers[-1].output_format.bits) <= 32:
+            sim = path / "sim"
+            sim.mkdir()
+            for filename, codes in (("inputs", inputs), ("expected", logits)):
+                # AXI carries one code per word, sign-extended for signed logits.
+                frames = codes[:2] if len(codes) >= 2 else np.repeat(codes, 2, axis=0)
+                write_hex_words(sim / f"{filename}.mem", frames.astype(np.uint32), 32,
+                                signed=False)
         np.savez_compressed(path / "quantized_reference.npz", **arrays)
+
+    def _export_legacy(self, directory):
+        for name in BASELINE_IDS[1:]:
+            mem = directory / name / "mem"
+            mem.mkdir(parents=True)
+            params = prepare_legacy(self.weights, self.biases, name)
+            (mem / WEIGHT_FORMAT_FILE).write_text(params.weight_format + "\n", encoding="ascii")
+            for i, (weights, bias) in enumerate(params.layers, 1):
+                prefix = f"mlp_{self.config.topology_id}_H{i}"
+                write_hex_words(mem / f"{prefix}W.mem", weights, 32)
+                write_hex_words(mem / f"{prefix}B.mem", bias, 32, signed=False)
 
     def test_and_export(self):
         self._require("selected")
@@ -735,6 +756,7 @@ class ExperimentRunner:
         chosen = list(dict.fromkeys(self.recommendations.values()))
         with TemporaryDirectory(prefix=".test-", dir=self.run_dir) as stage:
             staging = Path(stage)
+            self._export_legacy(staging / "legacy_configurations")
             selected = staging / "selected_configurations"
             selected.mkdir()
             for name in chosen:
@@ -747,6 +769,21 @@ class ExperimentRunner:
                 predictions[name], raw_logits[name] = pred, logits
                 self._export_candidate(selected / name, spec, prepared, input_codes, logits,
                                        labels, validity)
+            # Preserve validation-only model selection. Other deployable rows
+            # get two validation vectors and never consume official test images.
+            validation = staging / "validation_configurations"
+            validation.mkdir()
+            for row in self.validation_rows:
+                name = row["configuration_id"]
+                if row["study"] != "integer" or not row["valid"] or name in chosen:
+                    continue
+                spec, prepared = self._integer_candidates[name]
+                input_format, layers, _ = prepared
+                codes, _ = quantize_pixels(self._validation_pixels[:2], input_format,
+                                           mode=spec.input_mode)
+                logits = infer_integer(codes, input_format, layers).logits
+                self._export_candidate(validation / name, spec, prepared, codes, logits,
+                                       self._validation_labels[:2], "ok", split="validation")
             write_csv(staging / "test_summary.csv", self.test_rows)
             write_json(staging / "test_metrics.json", self.test_metrics)
             write_csv(staging / "predictions.csv", _prediction_rows(labels, predictions, raw_logits))

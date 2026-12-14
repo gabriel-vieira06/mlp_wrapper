@@ -140,6 +140,23 @@ class ExperimentSmokeTests(unittest.TestCase):
         selected = runner.run_dir / "selected_configurations"
         configurations = sorted(selected.iterdir())
         self.assertEqual({path.name for path in configurations}, set(runner.recommendations.values()))
+        valid_integer = {row["configuration_id"] for row in runner.validation_rows
+                         if row["study"] == "integer" and row["valid"]}
+        additional = runner.run_dir / "validation_configurations"
+        self.assertEqual({path.name for path in additional.iterdir()},
+                         valid_integer - set(runner.recommendations.values()))
+        for path in additional.iterdir():
+            metadata = json.loads((path / "quantization.json").read_text())
+            self.assertEqual(metadata["reference_split"], "validation")
+            self.assertIsNone(metadata["test_status"])
+            self.assertEqual(len((path / "sim/expected.mem").read_text().splitlines()), 20)
+        for name, fmt in (("E1", "Q10.22"), ("E2", "Q4.28")):
+            mem = runner.run_dir / "legacy_configurations" / name / "mem"
+            self.assertEqual((mem / "weight_format.txt").read_text().strip(), fmt)
+            for i, (inputs, outputs) in enumerate(zip(runner.dimensions, runner.dimensions[1:]), 1):
+                prefix = f"mlp_{runner.config.topology_id}_H{i}"
+                self.assertEqual((mem / f"{prefix}W.mem").stat().st_size, 9 * inputs * outputs)
+                self.assertEqual((mem / f"{prefix}B.mem").stat().st_size, 9 * outputs)
         for directory in configurations:
             metadata = json.loads((directory / "quantization.json").read_text())
             self.assertEqual(metadata["topology"], list(runner.dimensions))

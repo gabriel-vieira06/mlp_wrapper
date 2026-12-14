@@ -15,6 +15,9 @@ overlays on the board with the same ten MNIST batches.
 Train the five topologies, export Vivado weight and bias memories, and measure
 per-class recall and F1 with the [training notebooks](Notebooks/README.md).
 
+For calibrated integer PTQ, choose a trained configuration and generate its
+Vivado project using the [PTQ project catalog](Vivado/ptq/README.md).
+
 See [resource optimization and verification](docs/resource_optimization.md) for
 the block RAM implementation, simulation checks, and reproducible synthesis
 commands.
